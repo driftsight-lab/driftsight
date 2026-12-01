@@ -26,10 +26,14 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "NOT_FOUND": (404, "요청한 리소스가 없습니다."),
     "TRACE_NOT_FOUND": (404, "트레이스를 찾을 수 없습니다."),
     "VERSION_NOT_FOUND": (404, "버전을 찾을 수 없습니다."),
+    "INJECTION_RUN_NOT_FOUND": (404, "주입 실험 회차를 찾을 수 없습니다."),
+    "INJECTION_ALREADY_RUNNING": (409, "이미 실행 중인 주입 실험이 있습니다."),
     "UNPROCESSABLE": (422, "처리할 수 없는 요청입니다."),
+    "SCENARIO_NOT_FOUND": (422, "시나리오 정의 파일이 없습니다."),
     "LOGIN_ATTEMPTS_EXCEEDED": (429, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     "RATE_LIMITED": (429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     "INTERNAL_ERROR": (500, "서버 오류가 발생했습니다."),
+    "INJECTION_UNAVAILABLE": (503, "지금은 주입 실험을 실행할 수 없습니다."),
 }
 
 

@@ -1,3 +1,5 @@
 # gitleaks 오탐 예외 — 지문 형식: <commit>:<file>:<rule>:<line>
 # 테스트 데이터의 evaluator_key 문자열이 generic-api-key 규칙에 걸린 커밋(이후 커밋에서 상수로 분리)
 6ab6a2d870e4049c852c963b54bdb579b455d59a:backend/tests/console/dbutil.py:generic-api-key:140
+# 중복 요청 키 테스트의 UUID 리터럴이 generic-api-key 규칙에 걸린 커밋(이후 커밋에서 uuid4 생성으로 교체)
+7e0930a0ab45520f68a3594f8122a226f5fd6843:backend/tests/console/test_injections.py:generic-api-key:31
