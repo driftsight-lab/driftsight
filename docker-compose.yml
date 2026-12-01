@@ -206,6 +206,9 @@ services:
       RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
       # 실험 지표 — 결과 JSON 파일을 읽는다 (api.md 8.2)
       EXPERIMENT_RESULTS_DIR: /app/experiment-results
+      # 라우팅 정책 초기값 — 워커와 같은 값, 콘솔 변경 이력이 없을 때 조회 응답에 쓴다 (api.md 6.1.1)
+      WORKER_ONNX_THRESHOLD: ${WORKER_ONNX_THRESHOLD:-0.6}
+      WORKER_SAMPLE_RATE: ${WORKER_SAMPLE_RATE:-0.05}
       OTEL_SERVICE_NAME: console
     volumes:
       - ./configs:/app/configs:ro

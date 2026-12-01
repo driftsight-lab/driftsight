@@ -37,6 +37,9 @@ class ConsoleSettings(BaseAppSettings):
     rag_internal_token: SecretStr | None = None
     # 실험 지표 (api.md > 8.2) — 실험 결과 파일 디렉터리 (protocol.md > 0.3)
     experiment_results_dir: Path = Path("docs/experiments/results")
+    # 라우팅 정책 초기값 (api.md > 6.1.1) — 워커와 같은 변수, 변경 이력이 없을 때만 쓴다
+    worker_onnx_threshold: float = Field(default=0.6, ge=0.0, le=1.0)
+    worker_sample_rate: float = Field(default=0.05, ge=0.0, le=1.0)
 
     @field_validator("rag_internal_token", mode="before")
     @classmethod

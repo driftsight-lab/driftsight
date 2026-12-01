@@ -26,6 +26,7 @@ from src.console.injections.router import router as injections_router
 from src.console.injections.service import InjectionDeps
 from src.console.metrics.router import router as metrics_router
 from src.console.ratelimit import LoginLockout, SlidingWindowLimiter
+from src.console.routing.router import router as routing_router
 from src.console.settings import (
     LOGIN_LOCK_SECONDS,
     LOGIN_MAX_FAILURES,
@@ -55,6 +56,7 @@ def create_app(
     auth_service: AuthService | None = None,
     injection: InjectionDeps | None = None,
     experiment_results_dir: Path | None = None,
+    routing_defaults: tuple[float, float] | None = None,
 ) -> FastAPI:
     """테스트는 세션 팩토리와 `AuthService`(키·TTL·시계)를 주입한다.
 
@@ -73,6 +75,12 @@ def create_app(
             app.state.injection = _injection_deps(get_console_settings())
         if app.state.experiment_results_dir is None:
             app.state.experiment_results_dir = get_console_settings().experiment_results_dir
+        if app.state.routing_defaults is None:
+            settings = get_console_settings()
+            app.state.routing_defaults = (
+                settings.worker_onnx_threshold,
+                settings.worker_sample_rate,
+            )
         yield
 
     app = FastAPI(
@@ -82,6 +90,7 @@ def create_app(
     app.state.auth_service = auth_service
     app.state.injection = injection
     app.state.experiment_results_dir = experiment_results_dir
+    app.state.routing_defaults = routing_defaults
     app.state.login_lockout = LoginLockout(LOGIN_MAX_FAILURES, LOGIN_LOCK_SECONDS)
     app.state.query_limiter = SlidingWindowLimiter(
         QUERY_LIMIT_PER_MINUTE, QUERY_LIMIT_WINDOW_SECONDS
@@ -109,6 +118,7 @@ def create_app(
     app.include_router(injections_router)
     app.include_router(incidents_router)
     app.include_router(experiments_router)
+    app.include_router(routing_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:
