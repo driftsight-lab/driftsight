@@ -1,7 +1,7 @@
 """배치 수집·처리 루프 — ADR-006 (N건 또는 T초), policies.md > 6.1 검사 작업 재시도."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -25,6 +25,7 @@ class FakeQueue:
         self.limits: list[int] = []
         self.settled: list[tuple[list[int], dict[int, JobError], bool]] = []
         self.failed: list[tuple[list[int], JobError]] = []
+        self.reclaims: list[timedelta] = []
 
     async def claim(self, limit: int, now: datetime) -> list[ClaimedJob]:
         self.limits.append(limit)
@@ -44,6 +45,10 @@ class FakeQueue:
 
     async def fail(self, jobs: Sequence[ClaimedJob], error: JobError, now: datetime) -> None:
         self.failed.append(([j.id for j in jobs], error))
+
+    async def reclaim_stale(self, now: datetime, ttl: timedelta) -> int:
+        self.reclaims.append(ttl)
+        return 0
 
 
 class FakeClock:
@@ -78,6 +83,7 @@ def _loop(queue: FakeQueue, handler: Handler, clock: FakeClock, size: int = 16) 
         batch_size=size,
         batch_wait_seconds=2,
         poll_interval_seconds=0.5,
+        stale_lock_seconds=300,
         clock=lambda: NOW,
         monotonic=clock.monotonic,
         sleep=clock.sleep,
@@ -146,3 +152,11 @@ async def test_input_error_is_not_retried() -> None:
     await _loop(queue, Handler(DetectorInputError("empty answer")), FakeClock(), 1).run_once()
 
     assert queue.failed[0][1].retryable is False
+
+
+async def test_reclaims_stale_locks_before_each_batch() -> None:
+    queue = FakeQueue([0])
+
+    await _loop(queue, Handler(ProcessedBatch()), FakeClock()).run_once()
+
+    assert queue.reclaims == [timedelta(minutes=5)]

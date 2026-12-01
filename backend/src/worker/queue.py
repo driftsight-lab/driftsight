@@ -19,6 +19,7 @@ from src.shared.models.enums import EvalJobStatus
 # policies.md > 6.1 — 검사 작업 재시도 3회, 백오프 2s → 8s → 32s
 RETRY_BACKOFF_SECONDS: tuple[int, ...] = (2, 8, 32)
 MAX_RETRIES = len(RETRY_BACKOFF_SECONDS)
+STALE_LOCK_ERROR = "stale lock reclaimed"
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,23 @@ class JobQueue:
                     await self._transition(session, job, now, status=EvalJobStatus.DONE)
                 else:
                     await _fail(session, job, error, now)
+
+    async def reclaim_stale(self, now: datetime, ttl: timedelta) -> int:
+        """점유 후 `ttl`이 지난 작업을 실패 1회로 처리해 되돌린다(워커 비정상 종료 복구).
+
+        `attempts`는 점유 때 이미 늘었으므로 바꾸지 않는다(policies.md > 4).
+        """
+        stmt = (
+            select(EvalJob.id, EvalJob.trace_pk, EvalJob.attempts, EvalJob.locked_at)
+            .where(EvalJob.status == EvalJobStatus.RUNNING, EvalJob.locked_at < now - ttl)
+            .with_for_update(skip_locked=True)
+        )
+        async with self._sessionmaker() as session, session.begin():
+            rows = (await session.execute(stmt)).all()
+            for r in rows:
+                job = ClaimedJob(r.id, r.trace_pk, r.attempts, r.locked_at)
+                await _fail(session, job, JobError(STALE_LOCK_ERROR), now)
+        return len(rows)
 
     async def fail(self, jobs: Sequence[ClaimedJob], error: JobError, now: datetime) -> None:
         """배치 전체를 실패로 처리한다(추론·저장 예외)."""

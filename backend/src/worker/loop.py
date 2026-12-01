@@ -14,7 +14,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from src.interfaces.exceptions import DetectorInputError
@@ -47,6 +47,8 @@ class Queue(Protocol):
 
     async def fail(self, jobs: Sequence[ClaimedJob], error: JobError, now: datetime) -> None: ...
 
+    async def reclaim_stale(self, now: datetime, ttl: timedelta) -> int: ...
+
 
 def error_of(exc: BaseException) -> JobError:
     """예외를 작업 실패 사유로. 입력 검증 실패만 재시도하지 않는다."""
@@ -62,6 +64,7 @@ class WorkerLoop:
         batch_size: int,
         batch_wait_seconds: float,
         poll_interval_seconds: float,
+        stale_lock_seconds: float,
         clock: Callable[[], datetime] = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -71,6 +74,7 @@ class WorkerLoop:
         self._batch_size = batch_size
         self._batch_wait = batch_wait_seconds
         self._poll = poll_interval_seconds
+        self._stale_ttl = timedelta(seconds=stale_lock_seconds)
         self._clock = clock
         self._monotonic = monotonic
         self._sleep = sleep
@@ -99,7 +103,10 @@ class WorkerLoop:
             await self._queue.fail(jobs, error_of(exc), self._clock())
 
     async def run_once(self) -> int:
-        """한 배치를 처리하고 처리한 작업 수를 돌려준다."""
+        """stale lock을 회수한 뒤 한 배치를 처리하고, 처리한 작업 수를 돌려준다."""
+        reclaimed = await self._queue.reclaim_stale(self._clock(), self._stale_ttl)
+        if reclaimed:
+            logger.warning("reclaimed %d stale eval jobs", reclaimed)
         jobs = await self.collect()
         if jobs:
             await self.handle(jobs)

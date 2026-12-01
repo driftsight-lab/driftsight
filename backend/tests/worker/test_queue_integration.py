@@ -124,3 +124,51 @@ async def test_settle_rolls_back_when_save_fails(
         await queue.settle(jobs, {}, now, save=broken_save)
 
     assert (await _job(factory, job_id)).status == "RUNNING"
+
+
+async def test_reclaims_stale_lock_and_finishes_on_retry(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """test-plan 8.2-3 — 점유 후 워커 사망 → 5분 뒤 회수 → 재점유 → DONE, attempts = 2."""
+    _, job_id = await add_trace_job(factory)
+    dead, alive = JobQueue(factory, "w-dead"), JobQueue(factory, "w-new")
+    claimed_at = utc_now()
+    await dead.claim(16, claimed_at)  # 이 워커는 결과를 남기지 못하고 종료됐다고 본다
+
+    later = claimed_at + timedelta(minutes=5, seconds=1)
+    assert await alive.reclaim_stale(later, timedelta(minutes=5)) == 1
+    row = await _job(factory, job_id)
+    assert (row.status, row.attempts, row.last_error) == ("PENDING", 1, "stale lock reclaimed")
+
+    retry_at = later + timedelta(seconds=2)
+    jobs = await alive.claim(16, retry_at)
+    await alive.settle(jobs, {}, retry_at)
+
+    row = await _job(factory, job_id)
+    assert (row.status, row.attempts) == ("DONE", 2)
+
+
+async def test_keeps_recent_locks(factory: async_sessionmaker[AsyncSession]) -> None:
+    await add_trace_job(factory)
+    queue = JobQueue(factory, "w1")
+    now = utc_now()
+    await queue.claim(16, now)
+
+    assert await queue.reclaim_stale(now + timedelta(minutes=4), timedelta(minutes=5)) == 0
+
+
+async def test_late_worker_cannot_overwrite_reclaimed_job(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _, job_id = await add_trace_job(factory)
+    slow, other = JobQueue(factory, "w-slow"), JobQueue(factory, "w-other")
+    t0 = utc_now()
+    slow_jobs = await slow.claim(16, t0)
+    t1 = t0 + timedelta(minutes=6)
+    await other.reclaim_stale(t1, timedelta(minutes=5))
+    await other.claim(16, t1 + timedelta(seconds=2))
+
+    await slow.settle(slow_jobs, {}, t1 + timedelta(seconds=3))  # 늦게 끝난 원래 워커
+
+    row = await _job(factory, job_id)
+    assert (row.status, row.locked_by) == ("RUNNING", "w-other")
