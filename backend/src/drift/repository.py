@@ -10,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -132,20 +132,21 @@ async def baseline_windows(
 async def last_recorded_start(
     session: AsyncSession, pairs: list[tuple[str, str]], window_sec: int
 ) -> datetime | None:
-    """판정 쌍 모두가 기록한 마지막 창 시작. 한 쌍이라도 기록이 없으면 `None`."""
-    latest: list[datetime] = []
-    for metric, detector in pairs:
-        value = await session.scalar(
-            select(func.max(QualityWindow.window_start)).where(
-                QualityWindow.metric == metric,
-                QualityWindow.detector_name == detector,
-                QualityWindow.window_size_sec == window_sec,
-            )
+    """판정 쌍 중 하나라도 기록한 가장 최근 창 시작. 기록이 하나도 없으면 `None`.
+
+    판정기 입력 오류로 건너뛴 쌍 때문에 같은 창을 매번 다시 판정하지 않도록 최댓값을 쓴다.
+    """
+    if not pairs:
+        return None
+    match = [
+        (QualityWindow.metric == metric) & (QualityWindow.detector_name == detector)
+        for metric, detector in pairs
+    ]
+    return await session.scalar(
+        select(func.max(QualityWindow.window_start)).where(
+            QualityWindow.window_size_sec == window_sec, or_(*match)
         )
-        if value is None:
-            return None
-        latest.append(value)
-    return min(latest) if latest else None
+    )
 
 
 async def insert_window(session: AsyncSession, record: WindowRecord) -> int | None:

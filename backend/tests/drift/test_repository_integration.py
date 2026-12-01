@@ -119,14 +119,14 @@ async def test_insert_window_is_idempotent(factory: Factory) -> None:
         assert await s.scalar(select(func.count()).select_from(QualityWindow)) == 1
 
 
-async def test_last_recorded_start_needs_every_pair(factory: Factory) -> None:
+async def test_last_recorded_start_is_latest_of_any_pair(factory: Factory) -> None:
     pairs = [("quality_score", "fixed_threshold"), ("hallucination_rate", "fixed_threshold")]
-    async with factory() as s, s.begin():
-        await add_window(s, T0)
     async with factory() as s:
         assert await repo.last_recorded_start(s, pairs, 300) is None
     async with factory() as s, s.begin():
+        await add_window(s, T0)
         await add_window(s, T0 - W, metric="hallucination_rate", mean_score=None)
+        await add_window(s, T0 + W, detector="ks_test")  # 설정에 없는 쌍
     async with factory() as s:
-        assert await repo.last_recorded_start(s, pairs, 300) == T0 - W
+        assert await repo.last_recorded_start(s, pairs, 300) == T0
         assert await repo.last_recorded_start(s, pairs, 900) is None
