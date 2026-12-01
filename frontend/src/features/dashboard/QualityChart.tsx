@@ -25,8 +25,13 @@ interface ChartPoint {
   sampleCount: number;
 }
 
-// 차트 색은 Tailwind 팔레트 값과 맞춘다(blue-600, red-600, slate-400, amber-500).
-const COLOR = { line: '#2563eb', drift: '#dc2626', deferred: '#94a3b8', change: '#f59e0b' };
+// 차트 색은 globals.css의 CSS 변수(디자인 토큰)를 쓴다.
+const COLOR = {
+  line: 'var(--chart-line)',
+  drift: 'var(--chart-drift)',
+  deferred: 'var(--chart-deferred)',
+  change: 'var(--chart-change)',
+};
 
 interface DotProps {
   cx?: number;
