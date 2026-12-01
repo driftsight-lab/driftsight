@@ -117,6 +117,7 @@ CONSOLE_SECRET_KEY=                        # 필수 — openssl rand -hex 32 (32
 CONSOLE_ADMIN_USERNAME=admin                # 시드 계정 아이디 — 영문 소문자·숫자·_ 3~50자
 CONSOLE_ADMIN_DISPLAY_NAME=                # 선택 — 화면 표시 이름
 CONSOLE_ADMIN_PASSWORD=                    # 필수 — 12자 이상 권장
+RAG_INTERNAL_URL=http://rag:8000           # 주입 회차 시작 시 콘솔이 호출할 RAG 주소 (RAG_INTERNAL_TOKEN은 RAG 절과 같은 값)
 
 # 🌐 Frontend (Next.js)
 
@@ -357,6 +358,9 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `CONSOLE_ADMIN_USERNAME` | `admin` | — | 시드 계정 아이디. 이메일은 수집하지 않는다(policies.md 1.1). |
 | `CONSOLE_ADMIN_DISPLAY_NAME` | *(비어 있음)* | — | 시드 계정 표시 이름. |
 | `CONSOLE_ADMIN_PASSWORD` | *(비어 있음)* | **필수** | 시드 계정 비밀번호. 12자 이상. 시드 스크립트 실행 시에만 읽는다. |
+| `RAG_INTERNAL_URL` | `http://rag:8000` | — | 콘솔이 주입 회차를 시작할 때 호출하는 RAG 주소(api.md 12.3). |
+| `RAG_INTERNAL_TOKEN` | *(비어 있음)* | — | RAG 절과 같은 값. 콘솔에 없으면 주입 실행 API가 `503 INJECTION_UNAVAILABLE`을 돌려준다. 시나리오 목록·회차 조회는 그대로 동작한다. |
+| `CONFIGS_DIR` | `configs` | — | 콘솔은 `configs/scenarios/`의 시나리오 파일과 검증용 프롬프트·모델 목록을 읽는다. |
 
 **시드 계정 생성·비활성화** (회원가입 없음, policies.md 1.1):
 

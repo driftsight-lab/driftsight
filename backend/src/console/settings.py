@@ -5,8 +5,9 @@
 
 from datetime import timedelta
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 
 from src.shared.config import BaseAppSettings
 
@@ -30,6 +31,16 @@ class ConsoleSettings(BaseAppSettings):
     # 세션 토큰 HMAC 키 — 비밀값, 기본값 없음(env-setup.md > Console)
     console_secret_key: SecretStr = Field(min_length=32)
     otel_service_name: str = "console"
+    # 주입 실험 (api.md > 9·12.3) — 시나리오는 configs/scenarios/, 실행은 RAG 내부 엔드포인트
+    configs_dir: Path = Path("configs")
+    rag_internal_url: str = "http://rag:8000"
+    rag_internal_token: SecretStr | None = None
+
+    @field_validator("rag_internal_token", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        """`.env.example`의 빈 값은 미설정 — 주입 실행을 열지 않는다."""
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache(maxsize=1)
