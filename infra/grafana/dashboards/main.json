@@ -1,8 +1,8 @@
 {
-  "title": "AISV 관측 플랫폼",
-  "uid": "aisv-main",
+  "title": "DriftSight 관측 플랫폼",
+  "uid": "driftsight-main",
   "version": 1,
   "panels": [],
   "schemaVersion": 38,
-  "tags": ["aisv"]
+  "tags": ["driftsight"]
 }
