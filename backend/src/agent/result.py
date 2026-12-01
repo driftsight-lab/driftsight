@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.agent.scope import InvestigationScope
 from src.console.params import iso
 from src.console.versions.repository import ChangeDetailRow, list_changes
+from src.shared.models.enums import VersionKind
 
 MAX_CANDIDATES = 5
 MAX_EVIDENCE_TRACES = 10
@@ -56,9 +57,14 @@ def change_label(change: ChangeDetailRow) -> str:
     return f"{change.kind}: {change.from_name} → {change.to_name}"
 
 
+# 품질 지표에 영향을 주지 않는 변경 — 원인 후보에서 제외한다(policies.md > 3.3)
+NON_CAUSE_KINDS = frozenset({VersionKind.NOTIFICATION.value})
+
+
 async def scope_changes(session: AsyncSession, scope: InvestigationScope) -> list[ChangeDetailRow]:
-    """조사 범위 안의 변경 이력(최신순). 후보 검증과 폴백의 기준 목록이다."""
-    return await list_changes(session, scope.window, None, None)
+    """조사 범위 안의 원인 후보가 될 수 있는 변경 이력(최신순). 후보 검증과 폴백의 기준 목록이다."""
+    changes = await list_changes(session, scope.window, None, None)
+    return [c for c in changes if c.kind not in NON_CAUSE_KINDS]
 
 
 def build_result(
