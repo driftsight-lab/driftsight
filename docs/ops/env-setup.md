@@ -112,7 +112,8 @@ AGENT_MAX_TOKENS=60000                     # 토큰 소비 상한
 
 CONSOLE_PORT=8002
 CONSOLE_SECRET_KEY=                        # 필수 — openssl rand -hex 32 (32자 이상)
-CONSOLE_ADMIN_EMAIL=admin@example.com
+CONSOLE_ADMIN_USERNAME=admin                # 시드 계정 아이디 — 영문 소문자·숫자·_ 3~50자
+CONSOLE_ADMIN_DISPLAY_NAME=                # 선택 — 화면 표시 이름
 CONSOLE_ADMIN_PASSWORD=                    # 필수 — 12자 이상 권장
 
 # 🌐 Frontend (Next.js)
@@ -348,9 +349,18 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `CONSOLE_PORT` | `8002` | — | 관제 콘솔 백엔드 API 포트. frontend 프록시를 통해서만 접근. |
-| `CONSOLE_SECRET_KEY` | *(비어 있음)* | **필수** | 세션 쿠키 서명 키. 최소 32자 이상 랜덤 문자열. |
-| `CONSOLE_ADMIN_EMAIL` | `admin@example.com` | — | 초기 관리자 계정 이메일. |
-| `CONSOLE_ADMIN_PASSWORD` | *(비어 있음)* | **필수** | 초기 관리자 비밀번호. 최소 12자 이상 권장. |
+| `CONSOLE_SECRET_KEY` | *(비어 있음)* | **필수** | 세션 토큰 해시 키. 최소 32자 이상 랜덤 문자열. DB에는 토큰의 HMAC-SHA256 값만 저장한다. 바꾸면 기존 세션이 모두 무효가 된다. |
+| `CONSOLE_ADMIN_USERNAME` | `admin` | — | 시드 계정 아이디. 이메일은 수집하지 않는다(policies.md 1.1). |
+| `CONSOLE_ADMIN_DISPLAY_NAME` | *(비어 있음)* | — | 시드 계정 표시 이름. |
+| `CONSOLE_ADMIN_PASSWORD` | *(비어 있음)* | **필수** | 시드 계정 비밀번호. 12자 이상. 시드 스크립트 실행 시에만 읽는다. |
+
+**시드 계정 생성·비활성화** (회원가입 없음, policies.md 1.1):
+
+```bash
+cd backend
+uv run python -m src.console.seed                  # 없으면 생성, 비밀번호가 바뀌었으면 갱신 + 전체 세션 폐기
+uv run python -m src.console.seed --disable admin  # 비활성화 + 전체 세션 폐기(같은 트랜잭션)
+```
 
 **Secret Key 생성:**
 
@@ -422,7 +432,7 @@ grep -E "^(POSTGRES_PASSWORD|ANTHROPIC_API_KEY|CONSOLE_SECRET_KEY|CONSOLE_ADMIN_
 | --- | --- |
 | `POSTGRES_PASSWORD` | `docker compose up` 시작 거절 |
 | `ANTHROPIC_API_KEY` | RAG 생성·2단계 LLM 검사·에이전트 기능 전면 불가 |
-| `CONSOLE_SECRET_KEY` | 세션 쿠키 서명 불가 → 로그인 오류 |
+| `CONSOLE_SECRET_KEY` | 콘솔 API 기동 거절 → 로그인 불가 |
 | `CONSOLE_ADMIN_PASSWORD` | 관제 콘솔 초기 계정 생성 실패 |
 | `GF_SECURITY_ADMIN_PASSWORD` | Grafana 기본 비밀번호(`admin`)로 노출 |
 | `SLACK_WEBHOOK_URL_QUALITY` | 드리프트 경보 미발송 — 시연 중 알림 흐름 단절 |

@@ -6,6 +6,8 @@
 from datetime import timedelta
 from functools import lru_cache
 
+from pydantic import Field, SecretStr
+
 from src.shared.config import BaseAppSettings
 
 # policies.md > 1.2 · 2.1 — 세션 토큰 TTL 24시간, 연장 없음
@@ -25,6 +27,8 @@ MAX_RANGE = timedelta(days=90)
 
 
 class ConsoleSettings(BaseAppSettings):
+    # 세션 토큰 HMAC 키 — 비밀값, 기본값 없음(env-setup.md > Console)
+    console_secret_key: SecretStr = Field(min_length=32)
     otel_service_name: str = "console"
 
 
