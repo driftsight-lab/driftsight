@@ -35,6 +35,7 @@
 ### 3.1 저장소
 
 - HF Organization: `aisv-team17` (private), 생성 필요, 두 사람 모두 쓰기 권한
+- HF 계정·조직 이름과 모델 저장소 이름은 추후 `driftsight-lab`으로 변경 예정이다. 바꾸기 전까지 이 문서의 명령은 현재 이름을 쓴다.
 - 이름: `aisv-team17/halludetect-{backbone}` 예) `halludetect-modernbert-base`, `halludetect-deberta-v3-small`
 - 저장소 내 폴더 구성
 

@@ -18,7 +18,7 @@ from src.sdk.semconv import SEMCONV_SCHEMA_URL
 
 logger = logging.getLogger(__name__)
 
-TRACER_NAME = "aisv.sdk"
+TRACER_NAME = "driftsight.sdk"
 BATCH_SCHEDULE_DELAY_MS = 5_000
 BATCH_MAX_QUEUE_SIZE = 512
 EXPORT_RETRY_DELAYS_SECONDS: tuple[float, ...] = (1.0, 3.0)

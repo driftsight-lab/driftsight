@@ -1,7 +1,7 @@
 apiVersion: 1
 
 providers:
-  - name: aisv
+  - name: driftsight
     type: file
     options:
       path: /etc/grafana/provisioning/dashboards

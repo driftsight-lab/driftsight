@@ -80,10 +80,12 @@ docker compose ps
 docker compose logs -f
 ```
 
+> **이름 변경 전(`aisv`) 로컬 환경**: 2026-12 프로젝트 이름 통일로 compose 프로젝트·DB 사용자·DB 이름·에이전트 계정이 `driftsight`·`driftsight_ro`로 바뀌었다. `.env`의 `COMPOSE_PROJECT_NAME`·`POSTGRES_USER`·`POSTGRES_DB`·`DATABASE_URL`·`AGENT_DB_DSN`을 `.env.example`대로 고친 뒤 기동하면 새 볼륨(`driftsight_postgres_data`)으로 시작한다. 이전 데이터가 필요 없으면 `docker compose -p aisv down -v`로 옛 컨테이너·볼륨을 지운다. 이후 3.3~3.4와 코퍼스 적재(6.3)를 다시 한다.
+
 ### 3.3 DB 마이그레이션·시드 계정 (최초 실행 또는 스키마 변경 시)
 
 ```bash
-# 마이그레이션 — console 환경에 AGENT_DB_DSN이 있어 aisv_ro 비밀번호도 이때 설정된다
+# 마이그레이션 — console 환경에 AGENT_DB_DSN이 있어 driftsight_ro 비밀번호도 이때 설정된다
 docker compose run --rm console alembic upgrade head
 
 # 콘솔 시드 계정 — CONSOLE_ADMIN_USERNAME·CONSOLE_ADMIN_PASSWORD(.env)로 생성·갱신
@@ -175,7 +177,7 @@ curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
 운영 서버에서는 `docker-compose.override.yml`을 사용하지 않는다.
 
 ```bash
-cd /opt/aisv-team17
+cd /opt/driftsight
 
 # .env 파일 확인 (cd.yml이 GitHub Secrets에서 SCP로 주입)
 ls -la .env
@@ -255,7 +257,7 @@ docker compose logs --tail=100 worker
 docker compose exec worker bash
 
 # PostgreSQL 콘솔
-docker compose exec postgres psql -U aisv aisv
+docker compose exec postgres psql -U driftsight driftsight
 
 ```
 
@@ -280,7 +282,7 @@ docker compose logs -f ingest | grep "trace"
 ### 6.5 Worker 검사 작업 대기열 확인
 
 ```bash
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT status, COUNT(*)
   FROM eval_jobs
   GROUP BY status
@@ -295,7 +297,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 docker stats
 
 # 특정 컨테이너 상세 (worker mem_limit 초과 여부)
-docker stats aisv-worker-1 --no-stream
+docker stats driftsight-worker-1 --no-stream
 
 # Swap 사용량 (서버에서)
 free -h
@@ -317,7 +319,7 @@ docker compose down --volumes
 
 # 특정 볼륨만 삭제 (DB만 초기화)
 docker compose down
-docker volume rm aisv_postgres_data
+docker volume rm driftsight_postgres_data
 docker compose up -d
 docker compose exec console alembic upgrade head
 ```
@@ -326,10 +328,10 @@ docker compose exec console alembic upgrade head
 
 ```bash
 # 백업 (서버에서 실행)
-docker compose exec postgres pg_dump -U aisv aisv > backup_$(date +%Y%m%d_%H%M%S).sql
+docker compose exec postgres pg_dump -U driftsight driftsight > backup_$(date +%Y%m%d_%H%M%S).sql
 
 # 복원
-docker compose exec -T postgres psql -U aisv aisv < backup_20261102_120000.sql
+docker compose exec -T postgres psql -U driftsight driftsight < backup_20261102_120000.sql
 ```
 
 ---

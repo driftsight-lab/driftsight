@@ -193,7 +193,7 @@
       "scopeSpans": [
         {
           "scope": {
-            "name": "aisv.rag"
+            "name": "driftsight.rag"
           },
           "spans": [
             {
@@ -576,7 +576,7 @@
       "scopeSpans": [
         {
           "scope": {
-            "name": "aisv.sdk"
+            "name": "driftsight.sdk"
           },
           "spans": [
             {

@@ -179,7 +179,7 @@ def build_runtime(
     cfg = RetrievalConfig(top_k=4, chunk_size=200)
     index = VectorIndex(HashEmbedder(), cfg)
     index.build(docs)
-    tracer = tracing.provider.get_tracer("aisv.rag")
+    tracer = tracing.provider.get_tracer("driftsight.rag")
     return RagRuntime(
         retriever=Retriever(index, tracer),
         generator=Generator(

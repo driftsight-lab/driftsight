@@ -1,4 +1,4 @@
-# CLAUDE.md — AISV-Team17
+# CLAUDE.md — DriftSight-Lab
 
 Working rules for Claude Code in this repository. To change a rule, edit only this file. Part-specific `CLAUDE.md` files under `backend/`, `frontend/`, `model/`, and `infra/` define tech conventions only; workflow rules live here.
 

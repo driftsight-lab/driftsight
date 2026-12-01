@@ -1,4 +1,4 @@
-# frontend/CLAUDE.md — AISV-Team17
+# frontend/CLAUDE.md — DriftSight-Lab
 
 Also follow the root `CLAUDE.md`. If a rule below conflicts with the root file, follow this file.
 

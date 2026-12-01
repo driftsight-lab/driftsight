@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from src.shared.config import BaseAppSettings, get_settings
 
 DUMMY_PASSWORD = "dummy-secret-pw"
-DUMMY_URL = f"postgresql+asyncpg://aisv:{DUMMY_PASSWORD}@localhost:5432/aisv"
+DUMMY_URL = f"postgresql+asyncpg://driftsight:{DUMMY_PASSWORD}@localhost:5432/driftsight"
 
 TIME_POLICY_ENV = (
     "WORKER_BATCH_WAIT_SECONDS",

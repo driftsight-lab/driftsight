@@ -191,12 +191,12 @@ async def build_runtime(settings: RagSettings) -> RagRuntime:
         versions.retrieval.id if versions else None,
     )
     return RagRuntime(
-        retriever=Retriever(index, provider.get_tracer("aisv.rag")),
+        retriever=Retriever(index, provider.get_tracer("driftsight.rag")),
         generator=Generator(client, model_cfg, cost=cost, tracer_provider=provider),
         template=template,
         versions=versions,
         service_name=settings.otel_service_name,
-        tracer=provider.get_tracer("aisv.rag"),
+        tracer=provider.get_tracer("driftsight.rag"),
         deployed={
             "prompt": by_source[PROMPT_SOURCE],
             "model": by_source[MODEL_SOURCE],
@@ -331,7 +331,7 @@ def create_app(
         if app.state.injection is not None:
             await app.state.injection.runner.shutdown()
 
-    app = FastAPI(title="aisv-rag", lifespan=lifespan)
+    app = FastAPI(title="driftsight-rag", lifespan=lifespan)
     app.state.injection = injection
 
     @app.exception_handler(RequestValidationError)

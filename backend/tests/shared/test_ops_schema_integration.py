@@ -167,8 +167,8 @@ async def test_agent_role_reads_new_tables_only(engine: AsyncEngine) -> None:
             can_select, can_insert = (
                 await conn.execute(
                     text(
-                        "SELECT has_table_privilege('aisv_ro', :t, 'SELECT'), "
-                        "has_table_privilege('aisv_ro', :t, 'INSERT')"
+                        "SELECT has_table_privilege('driftsight_ro', :t, 'SELECT'), "
+                        "has_table_privilege('driftsight_ro', :t, 'INSERT')"
                     ),
                     {"t": table},
                 )

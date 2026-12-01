@@ -1,6 +1,6 @@
 """원인 분석 에이전트 설정 — 변수명·기본값은 docs/ops/env-setup.md > Agent.
 
-도구는 `AGENT_DB_DSN`(읽기 전용 계정 `aisv_ro`)으로만 DB를 본다(ADR-007). 에이전트 서비스는
+도구는 `AGENT_DB_DSN`(읽기 전용 계정 `driftsight_ro`)으로만 DB를 본다(ADR-007). 에이전트 서비스는
 쓰기 계정을 받지 않는다. 결과 저장은 Drift Monitor가 한다(api.md > 13).
 """
 

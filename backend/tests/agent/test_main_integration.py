@@ -34,7 +34,7 @@ START = NOW - timedelta(minutes=20)
 
 def _ro_dsn() -> str:
     base = urlsplit(get_settings().database_url.get_secret_value())
-    netloc = f"aisv_ro:{RO_PASSWORD}@{base.hostname}:{base.port}"
+    netloc = f"driftsight_ro:{RO_PASSWORD}@{base.hostname}:{base.port}"
     return urlunsplit((base.scheme, netloc, base.path, "", ""))
 
 
@@ -50,7 +50,7 @@ async def change_id() -> AsyncIterator[int]:
                 "RESTART IDENTITY CASCADE"
             )
         )
-        await conn.execute(text(f"ALTER ROLE aisv_ro LOGIN PASSWORD '{RO_PASSWORD}'"))
+        await conn.execute(text(f"ALTER ROLE driftsight_ro LOGIN PASSWORD '{RO_PASSWORD}'"))
     async with async_sessionmaker(engine)() as s, s.begin():
         v1 = await add_version(s, "prompt", "rag-qa-v1")
         v2 = await add_version(s, "prompt", "rag-qa-v1-terse")

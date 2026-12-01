@@ -32,7 +32,7 @@ RANGE = {"from": "2026-12-01T08:00:00Z", "to": "2026-12-01T11:00:00Z"}
 
 def _ro_dsn() -> str:
     base = urlsplit(get_settings().database_url.get_secret_value())
-    netloc = f"aisv_ro:{RO_PASSWORD}@{base.hostname}:{base.port}"
+    netloc = f"driftsight_ro:{RO_PASSWORD}@{base.hostname}:{base.port}"
     return urlunsplit((base.scheme, netloc, base.path, "", ""))
 
 
@@ -103,7 +103,7 @@ async def seeded() -> AsyncIterator[dict[str, object]]:
             )
         )
         # 테스트 준비 — 마이그레이션이 만든 역할에 로그인만 허용한다(권한은 그대로)
-        await conn.execute(text(f"ALTER ROLE aisv_ro LOGIN PASSWORD '{RO_PASSWORD}'"))
+        await conn.execute(text(f"ALTER ROLE driftsight_ro LOGIN PASSWORD '{RO_PASSWORD}'"))
     ids: dict[str, object] = {}
     async with async_sessionmaker(engine)() as s, s.begin():
         p1 = await add_version(s, "prompt", "rag-qa-v1")

@@ -27,7 +27,7 @@ def _alembic(direction: str, target: str) -> None:
 
 def _agent_dsn() -> str:
     base = urlsplit(get_settings().database_url.get_secret_value().replace("+asyncpg", ""))
-    netloc = f"aisv_ro:{AGENT_PASSWORD}@{base.hostname}:{base.port}"
+    netloc = f"driftsight_ro:{AGENT_PASSWORD}@{base.hostname}:{base.port}"
     return urlunsplit((base.scheme, netloc, base.path, "", ""))
 
 
@@ -64,4 +64,16 @@ async def test_offline_sql_never_contains_password(capsys: pytest.CaptureFixture
 
     out = capsys.readouterr().out
     assert "CREATE ROLE aisv_ro NOLOGIN" in out
+    assert AGENT_PASSWORD not in out
+
+
+async def test_rename_revision_sql_renames_role_without_password(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND / "alembic"))
+    command.upgrade(config, "7c1f4a2b9d30:411a1696122b", sql=True)
+
+    out = capsys.readouterr().out
+    assert "ALTER ROLE aisv_ro RENAME TO driftsight_ro" in out
     assert AGENT_PASSWORD not in out

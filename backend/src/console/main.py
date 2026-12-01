@@ -98,7 +98,11 @@ def create_app(
         yield
 
     app = FastAPI(
-        title="aisv-console", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="driftsight-console",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.session_factory = session_factory
     app.state.auth_service = auth_service
