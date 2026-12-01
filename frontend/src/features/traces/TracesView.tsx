@@ -3,10 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
-import { EmptyState, Panel } from '@/components/Panel';
+import { Panel } from '@/components/Panel';
 import { useApiQuery } from '@/lib/useApiQuery';
 
 import { DEFAULT_FILTER, fetchTraces, type TraceFilter } from './data';
+import { TraceDetailPanel } from './TraceDetailPanel';
 import { TraceFilters } from './TraceFilters';
 import { TraceList } from './TraceList';
 
@@ -50,7 +51,7 @@ export function TracesView() {
           </div>
         </Panel>
         <Panel title="요청 상세">
-          <EmptyState>목록에서 요청을 고르세요.</EmptyState>
+          <TraceDetailPanel traceId={selectedId} />
         </Panel>
       </div>
     </div>
