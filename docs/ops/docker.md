@@ -117,7 +117,7 @@ docker compose restart worker     # 폴더를 새로 만든 뒤에는 워커를 
 
 ### 3.6 SCN-001 수동 주입 시연 (테스트 계획 8.5-01~05)
 
-계측된 요청이 1·2단 검사를 거쳐 대시보드에 도달하고, SCN-001(프롬프트 간결화) 주입 뒤 품질 시계열이 떨어지는지 로컬에서 확인한다. **실제 LLM을 호출한다** — 생성(소형 모델) 요청 2,700건(0.5 rps × 90분)과 2단계 채점이 비용을 만든다. `LLM_BUDGET_USD`를 넘으면 2단계만 멈춘다.
+계측된 요청이 1·2단 검사를 거쳐 대시보드에 도달하고, SCN-001(프롬프트 간결화) 주입 뒤 품질 시계열이 떨어지는지 로컬에서 확인한다. **실제 LLM을 호출한다** — 준비 트래픽 1,800건(0.5 rps × 60분)과 회차 생성 요청 2,700건(0.5 rps × 90분), 2단계 채점이 비용을 만든다. `LLM_BUDGET_USD`를 넘으면 2단계만 멈춘다.
 
 **사전 준비**
 
@@ -128,10 +128,14 @@ docker compose restart worker     # 폴더를 새로 만든 뒤에는 워커를 
 | 질문 집합 | `model/src/data/processed/ms_marco/questions_eval_v1.jsonl`(model 파트 `prepare_msmarco` 출력) — RAG에 `/app/data/ms_marco`로 연결된다 |
 | 1단계 모델 | 3.4 |
 | 검사 큐 | 6.5 쿼리에서 `PENDING`·`RUNNING`이 0건 |
+| baseline 창 | 판정은 정상 창 12개(1시간)가 쌓인 뒤 시작한다(policies.md 3.4). SCN-001은 주입 전 구간이 30분이라, 직전 1시간 안에 판정된 창이 없으면 아래 0) 준비 트래픽을 먼저 보낸다 |
 
 **실행**
 
 ```bash
+# 0) 준비 트래픽 60분 — 배포 설정으로 baseline 창 12개를 채운다. 끝나면 바로 회차를 시작한다
+docker compose exec rag python -m src.rag.injection.warmup --minutes 60 --rps 0.5 --seed 42
+
 # 1) 로그인 — 세션 쿠키 저장 (프론트 http://localhost:3000 경유. Secure 쿠키지만 localhost는 curl·브라우저 모두 보낸다)
 curl -s -c cookie.txt -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"<CONSOLE_ADMIN_PASSWORD>"}' \
