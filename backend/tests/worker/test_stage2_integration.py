@@ -5,6 +5,7 @@ test-plan.md > 8.2-5(1단계 없는 2단계 거부), policies.md > 6.2(채점 �
 
 from collections.abc import AsyncIterator
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -15,18 +16,21 @@ from src.interfaces.exceptions import LLMPermanentError
 from src.interfaces.stubs import StubDetector
 from src.shared.config import get_settings
 from src.shared.db import create_engine, utc_now
-from src.shared.models import EvalJob, Evaluation, Trace
+from src.shared.models import EvalJob, Evaluation, Trace, Version
 from src.worker.loop import WorkerLoop
+from src.worker.main import load_judge_configs, register_judge_versions
 from src.worker.queue import JobQueue
 from src.worker.results import Stage2WithoutStage1Error, insert_evaluations, total_llm_spend_usd
 from src.worker.router import ThresholdSampleRouter
 from src.worker.routing import RoutingPolicy, RoutingStep
+from src.worker.settings import WorkerSettings
 from src.worker.stage1 import Stage1Handler
 from src.worker.stage2 import Stage2Step, stage2_row
 from tests.worker.factory import add_trace_job, reset, upgrade_head
 from tests.worker.test_stage2 import FakeJudge, _result
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest_asyncio.fixture
@@ -143,3 +147,17 @@ async def test_stage2_without_stage1_is_rejected(
 async def _first_trace_id(factory: async_sessionmaker[AsyncSession]) -> str:
     async with factory() as s:
         return (await s.execute(select(Trace.trace_id).order_by(Trace.id).limit(1))).scalar_one()
+
+
+async def test_judge_prompt_is_registered_as_version(
+    factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CONFIGS_DIR", str(REPO / "configs"))
+    snaps = load_judge_configs(WorkerSettings())  # type: ignore[call-arg]
+
+    first = await register_judge_versions(factory, snaps, "worker")
+    again = await register_judge_versions(factory, snaps, "worker")
+
+    async with factory() as s:
+        version = (await s.execute(select(Version).where(Version.id == first))).scalar_one()
+    assert (version.kind, version.name, again) == ("judge_prompt", "judge-v1", first)

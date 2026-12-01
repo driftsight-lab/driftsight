@@ -52,6 +52,7 @@ LLM_JUDGE_MODEL=claude-sonnet-5-5         # 2단계 채점 + 원인 분석 에�
 
 LLM_TIMEOUT_SECONDS=30                    # RAG 생성 타임아웃
 LLM_JUDGE_TIMEOUT_SECONDS=60             # 채점·에이전트 타임아웃 (정책 상한 60s)
+LLM_JUDGE_MAX_TOKENS=8192                # 2단계 채점 응답 최대 토큰 (사고 토큰 포함)
 LLM_BUDGET_USD=200                        # 지출 한도 — 초과 시 2단계 채점 중단, 1단계 유지
 
 # 🤗 HuggingFace Hub
@@ -197,7 +198,8 @@ openssl rand -hex 16
 | `LLM_JUDGE_MODEL` | `claude-sonnet-5-5` | — | 2단계 채점 + 원인 분석 에이전트용 **중형** 모델 (ADR-015). 단가표(`configs/pricing/`)에 있어야 기동한다. `claude-sonnet-4-5`는 지원 종료로 교체했다. |
 | `LLM_TIMEOUT_SECONDS` | `30` | — | RAG 생성 API 호출 타임아웃(초). |
 | `LLM_JUDGE_TIMEOUT_SECONDS` | `60` | — | 채점·에이전트 API 호출 타임아웃(초). 정책 상한값. |
-| `LLM_BUDGET_USD` | `200` | — | LLM 총 지출 한도(달러). 초과 시 2단계 채점 중단·1단계 유지 (정책 8장). |
+| `LLM_JUDGE_MAX_TOKENS` | `8192` | — | 2단계 채점 1회의 최대 출력 토큰. 채점 모델은 기본으로 사고 과정을 거치므로 그 토큰도 이 한도에 포함된다. 부족하면 JSON이 잘려 파싱 실패로 이어진다. |
+| `LLM_BUDGET_USD` | `200` | — | LLM 총 지출 한도(달러). 워커가 배치마다 기록된 비용 합계(트레이스 생성 비용 + 2단계 채점 비용)와 비교해, 도달하면 2단계 채점만 멈추고 1단계는 유지한다 (정책 6.2). |
 
 **API 키 발급:**
 
@@ -255,7 +257,7 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | --- | --- | --- |
 | `RAG_PORT` | `8000` | RAG 서비스가 바인딩할 포트. 외부 공개. |
 | `RAG_CORPUS_PATH` | *(비어 있음)* | 코퍼스 JSONL 경로. 코퍼스 적재 명령(`python -m src.rag.index_corpus`)이 읽어 `corpus_chunks`(pgvector)에 저장한다. 서비스 기동에는 필요 없다. |
-| `CONFIGS_DIR` | `configs` | 버전 관리 설정(`configs/`) 경로. 기동 시 버전 등록과 프롬프트·모델·검색 설정 로드에 쓴다. |
+| `CONFIGS_DIR` | `configs` | 버전 관리 설정(`configs/`) 경로. 기동 시 버전 등록과 프롬프트·모델·검색 설정 로드에 쓴다. 워커는 채점 프롬프트(`prompts/judge-v1.md`)·단가표·생성 모델 설정을 읽는다. |
 | `GIT_COMMIT` | *(빌드 시 주입)* | 배포 커밋 SHA(40자리). CD가 이미지 빌드 인자로 넣고, 버전 등록 시 `versions`·`version_changes.git_commit`에 기록한다. `.env`에 넣지 않는다. |
 
 ---
