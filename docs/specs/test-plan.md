@@ -170,7 +170,7 @@ if verdict.deferred:
 
 1. 워커가 배치를 점유(`RUNNING` 상태)한 뒤 프로세스를 강제 종료
 2. 5분 경과
-3. 스케줄러가 stale lock을 회수하고 `PENDING`으로 복귀 + `attempts` 증가 확인
+3. 스케줄러가 stale lock을 회수하고 `PENDING`으로 복귀 확인 (`attempts`는 첫 점유 때의 1 유지)
 4. 새 워커가 작업을 재점유해 `DONE`으로 완료
 
 **합격 조건**: `eval_jobs.attempts`가 2이고 최종 상태가 `DONE`.
