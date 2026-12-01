@@ -122,6 +122,21 @@ class LLMResponse(TypedDict):
     usage: TokenUsage
     latency_ms: int
 
+class ToolUseResponse(TypedDict):
+    """LLMClient.complete_with_tools — 도구 호출 요청(5.6)."""
+    kind: Literal["tool_use"]
+    tool_name: str
+    tool_args: dict[str, Any]
+    usage: TokenUsage
+
+class FinalResponse(TypedDict):
+    """LLMClient.complete_with_tools — 최종 응답(5.6)."""
+    kind: Literal["final"]
+    text: str
+    usage: TokenUsage
+
+ToolCallResponse = ToolUseResponse | FinalResponse
+
 class NotificationPayload(TypedDict):
     """알림 1건. 채널 구현체가 각자의 형식으로 변환한다. erd.md notifications.payload"""
     title: str                       # 한 줄 제목
@@ -666,14 +681,25 @@ class LLMClient(Protocol):
         tools: Sequence[dict],
         max_tokens: int,
         timeout_sec: int | None = None,
-    ) -> dict:
-        """도구 호출 또는 최종 응답을 반환한다(에이전트 루프 전용).
-
-        반환 구조:
-            {"kind": "tool_use", "tool_name": str, "tool_args": dict, "usage": TokenUsage}
-            {"kind": "final",    "text": str,       "usage": TokenUsage}
-        """
+    ) -> ToolCallResponse:
+        """도구 호출 또는 최종 응답을 반환한다(에이전트 루프 전용)."""
         ...
+
+
+class ToolUseResponse(TypedDict):
+    kind: Literal["tool_use"]
+    tool_name: str
+    tool_args: dict[str, Any]
+    usage: TokenUsage
+
+
+class FinalResponse(TypedDict):
+    kind: Literal["final"]
+    text: str
+    usage: TokenUsage
+
+
+ToolCallResponse = ToolUseResponse | FinalResponse
 ```
 
 **구현 노트**
@@ -682,6 +708,7 @@ class LLMClient(Protocol):
 - 예외 분류는 상태 코드 기준으로만 한다. 응답 본문 문자열 매칭 금지(policies.md 6.1).
 - `model`을 하드코딩하지 않는다. 생성은 소형, 채점·에이전트는 중형이며 값은 `configs/`에서 온다(ADR-015).
 - `complete_with_tools`는 에이전트 루프 전용이다(ADR-007).
+- `complete_with_tools`의 `tools` 원소는 `{name, description, input_schema}`(api.md 11.2 스키마)다. 한 응답에 도구 호출이 여럿이면 첫 호출만 돌려준다. 도구 결과는 다음 호출의 `messages`에 문자열로 넣는다(`LLMMessage.content`는 문자열).
 - 호출 1건마다 `usage`를 반드시 채운다. 비용 계산의 입력이기 때문이다.
 
 ### 5.7 CostCalculator
@@ -1007,7 +1034,7 @@ class NotificationPermanentError(PlatformError):
 - [ ]  `DriftDetector.config`의 키 이름 표준화 (담당 `AI-MDL`, 기한 SP3)
 - [ ]  `WindowStats.embeddings` 전달 방식 — 창 하나에 수백 개 벡터를 메모리로 넘기는 구조가 적절한지. 요약 통계(중심·분산)만 넘기는 안을 검토 (담당 `BOTH`, 기한 SP3)
 - [ ]  `Judge` 교차 검증 구현체의 제공자 — 타 제공자 키 확보 여부에 달려 있다 (담당 `AI-MDL`, 기한 B-1 회신 후)
-- [ ]  `LLMClient.complete_with_tools` 반환 구조 — `dict` 대신 `TypedDict` 2종 유니온으로 정의할지 (담당 `AI-SVC`, 기한 SP3 에이전트 구현 시)
+- [x]  `LLMClient.complete_with_tools` 반환 구조 — 결정: `TypedDict` 2종 유니온 `ToolCallResponse`(`ToolUseResponse` | `FinalResponse`). `kind`로 좁혀 타입 검사가 필드 누락을 잡는다
 
 ---
 
