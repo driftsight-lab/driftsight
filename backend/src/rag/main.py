@@ -203,6 +203,70 @@ def _version_attrs(runtime: RagRuntime) -> dict[str, object]:
     )
 
 
+@dataclass(frozen=True)
+class ChatOutcome:
+    status: int
+    answer: str | None
+    trace_id: str
+    error_code: str | None = None
+
+
+async def answer_question(
+    rt: RagRuntime, question: str, *, injection_run_id: str | None = None
+) -> ChatOutcome:
+    """`rag.request` 루트 스팬 아래 검색·조립·생성. HTTP 질의와 주입 트래픽이 같이 쓴다.
+
+    `injection_run_id`가 있으면 `app.injection.run_id`를 남겨 수집 시 회차와 연결된다.
+    """
+    with rt.tracer.start_as_current_span(
+        "rag.request", kind=SpanKind.SERVER, record_exception=False
+    ) as span:
+        span.set_attributes(
+            sanitize(
+                {
+                    semconv.HTTP_REQUEST_METHOD: "POST",
+                    semconv.HTTP_ROUTE: CHAT_ROUTE,
+                    semconv.SERVICE_NAME: rt.service_name,
+                    A.COST_USD: 0.0,  # 생성 성공 시 아래에서 실제 비용으로 덮어쓴다
+                    A.COST_PRICING_VERSION: rt.generator.pricing_version,
+                    A.INJECTION_RUN_ID: injection_run_id,
+                    **_version_attrs(rt),  # type: ignore[dict-item]
+                }
+            )
+        )
+        status: int = 200
+        answer: str | None = None
+        error: tuple[str, BaseException] | None = None
+        try:
+            hits = await rt.retriever.retrieve(question)
+            prompt = build_prompt(rt.template, question, hits, rt.tracer)
+            result = await rt.generator.generate(prompt)
+            answer = result.text
+            span.set_attribute(A.COST_USD, result.cost_usd)
+        except LlmUnavailableError as exc:
+            status, error = 503, ("EXTERNAL_API_UNAVAILABLE", exc)
+        except LlmCallError as exc:
+            status, error = 502, ("EXTERNAL_API_ERROR", exc)
+        except Exception as exc:  # noqa: BLE001 — 내부 오류는 메시지 없이 500
+            status, error = 500, ("INTERNAL_ERROR", exc)
+        span.set_attributes(
+            sanitize(
+                {
+                    semconv.HTTP_RESPONSE_STATUS_CODE: status,
+                    **content_attributes(question, answer),
+                }
+            )
+        )
+        trace_id = format(span.get_span_context().trace_id, "032x")
+        if error is not None:
+            code, failure = error
+            span.set_attribute(semconv.EXCEPTION_TYPE, type(failure).__name__)
+            span.set_status(Status(StatusCode.ERROR))
+            logger.warning("chat failed: %s", type(failure).__name__)
+            return ChatOutcome(status, None, trace_id, code)
+    return ChatOutcome(status, answer, trace_id)
+
+
 def create_app(runtime: RagRuntime | None = None) -> FastAPI:
     """`runtime`을 주면 그대로 쓰고(테스트), 없으면 기동 시 설정에서 만든다."""
 
@@ -220,53 +284,10 @@ def create_app(runtime: RagRuntime | None = None) -> FastAPI:
 
     @app.post(CHAT_ROUTE, response_model=ChatResponse)
     async def chat(body: ChatRequest, request: Request) -> ChatResponse | JSONResponse:
-        rt: RagRuntime = request.app.state.runtime
-        with rt.tracer.start_as_current_span(
-            "rag.request", kind=SpanKind.SERVER, record_exception=False
-        ) as span:
-            span.set_attributes(
-                sanitize(
-                    {
-                        semconv.HTTP_REQUEST_METHOD: "POST",
-                        semconv.HTTP_ROUTE: CHAT_ROUTE,
-                        semconv.SERVICE_NAME: rt.service_name,
-                        A.COST_USD: 0.0,  # 생성 성공 시 아래에서 실제 비용으로 덮어쓴다
-                        A.COST_PRICING_VERSION: rt.generator.pricing_version,
-                        **_version_attrs(rt),  # type: ignore[dict-item]
-                    }
-                )
-            )
-            status: int = 200
-            answer: str | None = None
-            error: tuple[str, BaseException] | None = None
-            try:
-                hits = await rt.retriever.retrieve(body.question)
-                prompt = build_prompt(rt.template, body.question, hits, rt.tracer)
-                result = await rt.generator.generate(prompt)
-                answer = result.text
-                span.set_attribute(A.COST_USD, result.cost_usd)
-            except LlmUnavailableError as exc:
-                status, error = 503, ("EXTERNAL_API_UNAVAILABLE", exc)
-            except LlmCallError as exc:
-                status, error = 502, ("EXTERNAL_API_ERROR", exc)
-            except Exception as exc:  # noqa: BLE001 — 내부 오류는 메시지 없이 500
-                status, error = 500, ("INTERNAL_ERROR", exc)
-            span.set_attributes(
-                sanitize(
-                    {
-                        semconv.HTTP_RESPONSE_STATUS_CODE: status,
-                        **content_attributes(body.question, answer),
-                    }
-                )
-            )
-            if error is not None:
-                code, failure = error
-                span.set_attribute(semconv.EXCEPTION_TYPE, type(failure).__name__)
-                span.set_status(Status(StatusCode.ERROR))
-                logger.warning("chat failed: %s", type(failure).__name__)
-                return _error(status, code)
-            trace_id = format(span.get_span_context().trace_id, "032x")
-        return ChatResponse(answer=answer or "", traceId=trace_id)
+        outcome = await answer_question(request.app.state.runtime, body.question)
+        if outcome.error_code is not None:
+            return _error(outcome.status, outcome.error_code)
+        return ChatResponse(answer=outcome.answer or "", traceId=outcome.trace_id)
 
     return app
 
