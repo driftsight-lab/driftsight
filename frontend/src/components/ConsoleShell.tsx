@@ -21,7 +21,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '인시던트', href: '/incidents' },
   { label: '채점자 신뢰도', href: null },
   { label: '검사 라우팅 정책', href: null },
-  { label: '알림 설정', href: null },
+  { label: '알림 설정', href: '/alert-settings' },
 ];
 
 function isActive(pathname: string, href: string): boolean {

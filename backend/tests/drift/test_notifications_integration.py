@@ -13,6 +13,9 @@ from src.drift.notifications import NoticeOutcome, NotifyStep
 from src.interfaces.exceptions import NotificationPermanentError, NotificationTransientError
 from src.interfaces.types import NotificationPayload
 from src.shared.models import Incident, Notification
+from src.shared.models.enums import ChangeSource, VersionKind
+from src.shared.version_registry import sync_versions
+from src.shared.versioning import ConfigSnapshot, content_hash
 from tests.drift.factory import Factory, add_incident, add_window, factory
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -143,3 +146,41 @@ async def test_unexpected_error_is_recorded_without_message(factory: Factory) ->
     assert await notify_step(factory, notifier).notify(notice) == NoticeOutcome.FAILED
     (row,) = await notifications(factory)
     assert row.error_message == "RuntimeError"
+
+
+async def save_console_settings(factory: Factory, enabled: bool, cooldown_minutes: int) -> None:
+    """콘솔 알림 설정 저장과 같은 버전·이력(api.md > 7.2)."""
+    config = {"channel": "slack", "enabled": enabled, "cooldownMinutes": cooldown_minutes}
+    snap = ConfigSnapshot(
+        kind=VersionKind.NOTIFICATION,
+        name="notification-test",
+        content_hash=content_hash(repr(sorted(config.items())).encode()),
+        source_path="console:notification-settings",
+        config=config,
+    )
+    async with factory() as s, s.begin():
+        await sync_versions(s, [snap], source=ChangeSource.CONSOLE, actor="admin", now=T0)
+
+
+async def test_console_disabled_skips_without_row(factory: Factory) -> None:
+    """policies.md > 3.6 — enabled=false면 행도 발송도 없다."""
+    notice = await open_incident(factory)
+    await save_console_settings(factory, enabled=False, cooldown_minutes=30)
+    notifier = ScriptedNotifier()
+
+    assert await notify_step(factory, notifier).notify(notice) == NoticeOutcome.DISABLED
+    assert notifier.sent == []
+    assert await notifications(factory) == []
+
+
+async def test_console_cooldown_sets_dedup_bucket(factory: Factory) -> None:
+    """저장된 cooldownMinutes가 환경 변수 쿨다운 대신 버킷 길이가 된다."""
+    notice = await open_incident(factory, T0 + timedelta(minutes=35))
+    await save_console_settings(factory, enabled=True, cooldown_minutes=60)
+    notifier = ScriptedNotifier()
+
+    assert await notify_step(factory, notifier, cooldown_sec=1800).notify(notice) == (
+        NoticeOutcome.SENT
+    )
+    (row,) = await notifications(factory)
+    assert row.dedup_key == "quality_score:fixed_threshold:2026-11-18T09:00:00+00:00"

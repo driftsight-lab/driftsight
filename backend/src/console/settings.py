@@ -23,6 +23,9 @@ LOGIN_LOCK_SECONDS = 600
 QUERY_LIMIT_PER_MINUTE = 300
 QUERY_LIMIT_WINDOW_SECONDS = 60
 
+# api.md > 0.8 — 알림 미리보기 사용자당 20회/분
+PREVIEW_LIMIT_PER_MINUTE = 20
+
 # api.md > 0.1 — 조회 기간 최대 90일
 MAX_RANGE = timedelta(days=90)
 
@@ -40,8 +43,11 @@ class ConsoleSettings(BaseAppSettings):
     # 라우팅 정책 초기값 (api.md > 6.1.1) — 워커와 같은 변수, 변경 이력이 없을 때만 쓴다
     worker_onnx_threshold: float = Field(default=0.6, ge=0.0, le=1.0)
     worker_sample_rate: float = Field(default=0.05, ge=0.0, le=1.0)
+    # 알림 설정 (api.md > 7) — 미리보기 링크 기준 주소, Webhook은 설정 여부만 응답한다
+    console_public_url: str = "http://localhost:3000"
+    slack_webhook_url_quality: SecretStr | None = None
 
-    @field_validator("rag_internal_token", mode="before")
+    @field_validator("rag_internal_token", "slack_webhook_url_quality", mode="before")
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         """`.env.example`의 빈 값은 미설정 — 주입 실행을 열지 않는다."""

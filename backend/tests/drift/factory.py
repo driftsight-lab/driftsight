@@ -37,6 +37,9 @@ async def factory() -> AsyncIterator[Factory]:
                 "RESTART IDENTITY CASCADE"
             )
         )
+        # 콘솔 알림 설정(kind=notification)이 남아 있으면 알림 발송 여부·쿨다운이 바뀐다
+        await session.execute(text("DELETE FROM version_changes WHERE kind = 'notification'"))
+        await session.execute(text("DELETE FROM versions WHERE kind = 'notification'"))
     yield sessionmaker
     await engine.dispose()
 

@@ -97,6 +97,29 @@ async def test_without_llm_returns_rule_based_result(change_id: int) -> None:
     assert [c["change_id"] for c in result["candidates"]] == [change_id]
 
 
+async def test_notification_change_is_not_a_cause(change_id: int) -> None:
+    """policies.md > 3.3 — 감지 직전 알림 설정 변경이 있어도 원인 후보는 프롬프트 변경이다."""
+    engine = create_engine(get_settings())
+    async with async_sessionmaker(engine)() as s, s.begin():
+        n1 = await add_version(s, "notification", "notification-on-c30")
+        s.add(
+            VersionChange(
+                kind="notification",
+                from_version_id=None,
+                to_version_id=n1,
+                source="console",
+                actor="admin",
+                changed_at=DETECTED - timedelta(minutes=1),
+            )
+        )
+    await engine.dispose()
+
+    body = await _post(AgentRuntime(read_only_sessionmaker(_ro_dsn()), None, 300))
+    result = body["result"]
+    assert isinstance(result, dict)
+    assert [c["change_id"] for c in result["candidates"]] == [change_id]
+
+
 async def test_agent_conclusion_with_tool_steps(change_id: int) -> None:
     ro = read_only_sessionmaker(_ro_dsn())
     conclusion = {

@@ -8,6 +8,9 @@
    이미 다른 실행이 맡은 것이므로 발송하지 않는다(8.2-7 두 번째 방어).
 3. 발송하고 재시도 대상 실패는 1s → 5s → 25s 간격으로 3회까지 다시 보낸다.
 4. 결과를 `SENT`·`FAILED`로 갱신한다. 최종 실패도 예외를 올리지 않는다.
+
+발송할 때마다 콘솔 알림 설정(`versions` kind=`notification` 최신 변경)을 읽는다. `enabled=false`면
+행 없이 건너뛰고, `cooldownMinutes`가 있으면 환경 변수 쿨다운 대신 쓴다(policies.md > 3.6).
 """
 
 import asyncio
@@ -27,7 +30,8 @@ from src.interfaces.exceptions import PlatformError
 from src.interfaces.protocols import Notifier
 from src.interfaces.types import NotificationPayload
 from src.shared.db import utc_now
-from src.shared.models.enums import QualityMetric
+from src.shared.models.enums import QualityMetric, VersionKind
+from src.shared.version_registry import latest_change
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +43,7 @@ class NoticeOutcome(StrEnum):
     FAILED = "FAILED"
     SUPPRESSED = "SUPPRESSED"  # dedup_key 쿨다운 안
     DUPLICATE = "DUPLICATE"  # 같은 인시던트·채널 알림이 이미 있음
+    DISABLED = "DISABLED"  # 콘솔 알림 설정 enabled=false
 
 
 def dedup_key(metric: str, detector: str, detected_at: datetime, cooldown_sec: int) -> str:
@@ -106,10 +111,14 @@ class NotifyStep:
     async def notify(
         self, notice: repo.IncidentNotice, cause: Mapping[str, Any] | None = None
     ) -> NoticeOutcome:
+        enabled, cooldown = await self._console_settings()
+        if not enabled:
+            logger.info("notification for incident %s disabled by console", notice.id)
+            return NoticeOutcome.DISABLED
         channel = str(self._notifier.channel)
-        key = dedup_key(notice.metric, notice.detector_name, notice.detected_at, self._cooldown)
+        key = dedup_key(notice.metric, notice.detector_name, notice.detected_at, cooldown)
         payload = build_payload(notice, self._console, key, cause)
-        claimed = await self._claim(notice.id, channel, key, payload)
+        claimed = await self._claim(notice.id, channel, key, payload, cooldown)
         if isinstance(claimed, NoticeOutcome):
             logger.info("notification for incident %s %s", notice.id, claimed.value.lower())
             return claimed
@@ -125,12 +134,30 @@ class NotifyStep:
             logger.warning("notification for incident %s failed: %s", notice.id, error)
         return outcome
 
+    async def _console_settings(self) -> tuple[bool, int]:
+        """(발송 여부, 쿨다운 초). 저장된 설정이 없거나 깨졌으면 (True, 환경 변수 쿨다운)."""
+        async with self._sessionmaker() as session:
+            latest = await latest_change(session, VersionKind.NOTIFICATION)
+        if latest is None:
+            return True, self._cooldown
+        enabled = latest.config.get("enabled", True)
+        minutes = latest.config.get("cooldownMinutes")
+        cooldown = self._cooldown
+        if isinstance(minutes, int) and not isinstance(minutes, bool) and minutes >= 1:
+            cooldown = minutes * 60
+        return enabled is not False, cooldown
+
     async def _claim(
-        self, incident_id: uuid.UUID, channel: str, key: str, payload: NotificationPayload
+        self,
+        incident_id: uuid.UUID,
+        channel: str,
+        key: str,
+        payload: NotificationPayload,
+        cooldown_sec: int,
     ) -> int | NoticeOutcome:
         now = self._now()
         async with self._sessionmaker() as session, session.begin():
-            if await repo.notification_since(session, key, now - timedelta(seconds=self._cooldown)):
+            if await repo.notification_since(session, key, now - timedelta(seconds=cooldown_sec)):
                 return NoticeOutcome.SUPPRESSED
             row_id = await repo.insert_notification(
                 session,

@@ -10,6 +10,7 @@ class VersionKind(StrEnum):
     JUDGE_PROMPT = "judge_prompt"
     ROUTING = "routing"
     PRICING = "pricing"
+    NOTIFICATION = "notification"  # 콘솔 알림 설정 — 원인 후보 제외 (policies.md > 3.3)
 
 
 class ChangeSource(StrEnum):

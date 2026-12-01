@@ -25,11 +25,14 @@ from src.console.injections.rag_client import RagRunStarter
 from src.console.injections.router import router as injections_router
 from src.console.injections.service import InjectionDeps
 from src.console.metrics.router import router as metrics_router
+from src.console.notifications.router import router as notifications_router
+from src.console.notifications.service import NotificationDeps
 from src.console.ratelimit import LoginLockout, SlidingWindowLimiter
 from src.console.routing.router import router as routing_router
 from src.console.settings import (
     LOGIN_LOCK_SECONDS,
     LOGIN_MAX_FAILURES,
+    PREVIEW_LIMIT_PER_MINUTE,
     QUERY_LIMIT_PER_MINUTE,
     QUERY_LIMIT_WINDOW_SECONDS,
     SESSION_TTL,
@@ -51,12 +54,21 @@ def _injection_deps(settings: ConsoleSettings) -> InjectionDeps:
     return InjectionDeps(configs_dir=settings.configs_dir.resolve(), starter=starter)
 
 
+def _notification_deps(settings: ConsoleSettings) -> NotificationDeps:
+    return NotificationDeps(
+        default_cooldown_minutes=settings.drift_notify_cooldown_minutes,
+        console_public_url=settings.console_public_url,
+        webhook_configured=settings.slack_webhook_url_quality is not None,
+    )
+
+
 def create_app(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     auth_service: AuthService | None = None,
     injection: InjectionDeps | None = None,
     experiment_results_dir: Path | None = None,
     routing_defaults: tuple[float, float] | None = None,
+    notification: NotificationDeps | None = None,
 ) -> FastAPI:
     """테스트는 세션 팩토리와 `AuthService`(키·TTL·시계)를 주입한다.
 
@@ -81,6 +93,8 @@ def create_app(
                 settings.worker_onnx_threshold,
                 settings.worker_sample_rate,
             )
+        if app.state.notification is None:
+            app.state.notification = _notification_deps(get_console_settings())
         yield
 
     app = FastAPI(
@@ -91,6 +105,10 @@ def create_app(
     app.state.injection = injection
     app.state.experiment_results_dir = experiment_results_dir
     app.state.routing_defaults = routing_defaults
+    app.state.notification = notification
+    app.state.preview_limiter = SlidingWindowLimiter(
+        PREVIEW_LIMIT_PER_MINUTE, QUERY_LIMIT_WINDOW_SECONDS
+    )
     app.state.login_lockout = LoginLockout(LOGIN_MAX_FAILURES, LOGIN_LOCK_SECONDS)
     app.state.query_limiter = SlidingWindowLimiter(
         QUERY_LIMIT_PER_MINUTE, QUERY_LIMIT_WINDOW_SECONDS
@@ -119,6 +137,7 @@ def create_app(
     app.include_router(incidents_router)
     app.include_router(experiments_router)
     app.include_router(routing_router)
+    app.include_router(notifications_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:
