@@ -1,6 +1,7 @@
 """주입 실험 API 단위 — 중복 요청 키, 즉시 주입 거부, 시나리오 목록 (DB 없이)."""
 
 import shutil
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -28,9 +29,9 @@ def test_idempotency_cache_expires_and_is_per_user() -> None:
 
 
 def test_idempotency_key_must_be_uuid4() -> None:
-    key = "3f1c2b4a-8d6e-4f00-9a1b-2c3d4e5f6a7b"
-    assert _idempotency_key(key.upper()) == key
-    for bad in (None, "abc", "3f1c2b4a-8d6e-1f00-9a1b-2c3d4e5f6a7b"):  # 마지막은 v1
+    v4 = str(uuid.uuid4())
+    assert _idempotency_key(v4.upper()) == v4
+    for bad in (None, "abc", str(uuid.uuid1())):  # 마지막은 v1
         with pytest.raises(ApiError) as exc:
             _idempotency_key(bad)
         assert exc.value.code == "INVALID_REQUEST"
