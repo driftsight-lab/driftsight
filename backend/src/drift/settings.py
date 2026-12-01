@@ -6,7 +6,7 @@
 from functools import lru_cache
 from typing import Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from src.shared.config import BaseAppSettings
 from src.shared.models.enums import DetectorName, QualityMetric
@@ -38,10 +38,14 @@ class DriftSettings(BaseAppSettings):
     drift_settle_seconds: int = Field(default=30, ge=0)
     # fixed_threshold 판정기의 악화 폭 임계값 (baseline 대비 품질 점수 하락·환각 비율 상승)
     drift_threshold_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+    # 품질 알림 (policies.md > 3.6). 비어 있으면 알림 없이 동작한다
+    slack_webhook_url_quality: SecretStr | None = None
+    # 알림 본문의 콘솔 링크 기준 주소 (브라우저에서 여는 프론트엔드 주소)
+    console_public_url: str = "http://localhost:3000"
     otel_exporter_otlp_endpoint: str | None = None  # 없으면 메트릭을 내보내지 않는다
     otel_service_name: str = "drift"
 
-    @field_validator("otel_exporter_otlp_endpoint", mode="before")
+    @field_validator("otel_exporter_otlp_endpoint", "slack_webhook_url_quality", mode="before")
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

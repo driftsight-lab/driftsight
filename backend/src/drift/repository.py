@@ -15,8 +15,8 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.shared.models import Incident, QualityWindow
-from src.shared.models.enums import EvalLabel, IncidentStatus
+from src.shared.models import Incident, Notification, QualityWindow
+from src.shared.models.enums import EvalLabel, IncidentStatus, NotificationStatus
 from src.shared.models.monitoring import OPEN_INCIDENT_WHERE
 
 _SAMPLES = text(
@@ -275,3 +275,109 @@ async def resolve_incident(session: AsyncSession, incident_id: uuid.UUID, at: da
         .values(status=IncidentStatus.RESOLVED.value, resolved_at=at, updated_at=at)
     )
     return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+# --- 알림 (erd.md > notifications, policies.md > 3.6) ---
+
+
+@dataclass(frozen=True)
+class IncidentNotice:
+    """알림 본문을 만들 인시던트·트리거 창 값."""
+
+    id: uuid.UUID
+    metric: str
+    detector_name: str
+    status: str
+    detected_at: datetime
+    window_start: datetime
+    mean_score: Decimal | None
+    hallucination_rate: Decimal | None
+    drift_score: Decimal | None
+    detector_config: dict[str, Any] | None
+
+
+async def incidents_for_windows(
+    session: AsyncSession, window_ids: list[int]
+) -> list[IncidentNotice]:
+    """트리거 창이 `window_ids` 중 하나인 열린 인시던트(감지 순)."""
+    if not window_ids:
+        return []
+    rows = await session.execute(
+        select(
+            Incident.id,
+            Incident.metric,
+            Incident.detector_name,
+            Incident.status,
+            Incident.detected_at,
+            QualityWindow.window_start,
+            QualityWindow.mean_score,
+            QualityWindow.hallucination_rate,
+            QualityWindow.drift_score,
+            QualityWindow.detector_config,
+        )
+        .join(QualityWindow, QualityWindow.id == Incident.trigger_window_id)
+        .where(Incident.trigger_window_id.in_(window_ids), Incident.status.in_(_OPEN))
+        .order_by(Incident.detected_at)
+    )
+    return [IncidentNotice(**r._mapping) for r in rows.all()]
+
+
+async def notification_since(session: AsyncSession, dedup_key: str, since: datetime) -> bool:
+    """쿨다운 판단 — `since` 이후 같은 `dedup_key`로 만든 알림이 있는가."""
+    found = await session.scalar(
+        select(Notification.id)
+        .where(Notification.dedup_key == dedup_key, Notification.created_at > since)
+        .limit(1)
+    )
+    return found is not None
+
+
+async def insert_notification(
+    session: AsyncSession,
+    *,
+    incident_id: uuid.UUID,
+    channel: str,
+    dedup_key: str,
+    payload: dict[str, Any],
+    at: datetime,
+) -> int | None:
+    """`PENDING` 알림 행. 같은 인시던트·채널이 이미 있으면(`uq_notifications_incident_channel`)
+    `None`."""
+    stmt = (
+        insert(Notification)
+        .values(
+            incident_id=incident_id,
+            channel=channel,
+            dedup_key=dedup_key,
+            status=NotificationStatus.PENDING.value,
+            payload=payload,
+            error_message=None,
+            sent_at=None,
+            created_at=at,
+            updated_at=None,
+        )
+        .on_conflict_do_nothing(constraint="uq_notifications_incident_channel")
+        .returning(Notification.id)
+    )
+    return await session.scalar(stmt)
+
+
+async def finish_notification(
+    session: AsyncSession,
+    notification_id: int,
+    *,
+    sent: bool,
+    at: datetime,
+    error: str | None = None,
+) -> None:
+    status = NotificationStatus.SENT if sent else NotificationStatus.FAILED
+    await session.execute(
+        update(Notification)
+        .where(Notification.id == notification_id)
+        .values(
+            status=status.value,
+            sent_at=at if sent else None,
+            error_message=error,
+            updated_at=at,
+        )
+    )

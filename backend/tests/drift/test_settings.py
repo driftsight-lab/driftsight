@@ -84,3 +84,10 @@ def test_detector_must_judge_requested_metric() -> None:
 
     with pytest.raises(ValueError, match="does not judge"):
         build_bindings(settings(), {"fixed_threshold": wrong})
+
+
+def test_slack_webhook_is_optional_secret() -> None:
+    assert settings(slack_webhook_url_quality="").slack_webhook_url_quality is None
+    secret = settings(slack_webhook_url_quality="https://hooks.example/x").slack_webhook_url_quality
+    assert secret is not None and "hooks.example" not in repr(secret)
+    assert settings().console_public_url == "http://localhost:3000"
