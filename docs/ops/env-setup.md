@@ -375,6 +375,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `RAG_INTERNAL_TOKEN` | *(비어 있음)* | — | RAG 절과 같은 값. 콘솔에 없으면 주입 실행 API가 `503 INJECTION_UNAVAILABLE`을 돌려준다. 시나리오 목록·회차 조회는 그대로 동작한다. |
 | `CONFIGS_DIR` | `configs` | — | 콘솔은 `configs/scenarios/`의 시나리오 파일과 검증용 프롬프트·모델 목록을 읽는다. |
 | `EXPERIMENT_RESULTS_DIR` | `docs/experiments/results` | — | 실험 지표 API(api.md 8.2)가 읽는 결과 파일 디렉터리. 채점자 신뢰도는 `B/{YYYYMMDD}-judge-reliability-{실험명}-s{seed}/metrics.json`을 읽는다. compose는 읽기 전용으로 마운트한다. |
+| `WORKER_ONNX_THRESHOLD` · `WORKER_SAMPLE_RATE` | `0.6` · `0.05` | — | Worker 절과 같은 값. 콘솔에서 라우팅 정책을 바꾼 이력이 없을 때 현재 정책 조회(api.md 6.1.1)가 이 초기값을 돌려준다. 이력이 있으면 `versions`(kind=`routing`)가 우선한다(policies.md 3.2). |
 
 **시드 계정 생성·비활성화** (회원가입 없음, policies.md 1.1):
 
