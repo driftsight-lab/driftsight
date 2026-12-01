@@ -165,3 +165,29 @@ jobs:
 
       - name: Build (frontend)
         run: npm run build
+
+  image-build:
+    name: image-build
+    runs-on: ubuntu-latest
+    # CD(main push)와 같은 빌드 설정으로 이미지가 만들어지는지만 본다. push하지 않는다
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: backend 이미지 빌드
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: frontend 이미지 빌드
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
