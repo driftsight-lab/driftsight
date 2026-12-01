@@ -11,11 +11,11 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Numeric, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.shared.models import Embedding, Evaluation, Trace
+from src.shared.models import Embedding, Evaluation, Incident, Trace
 
 
 @dataclass(frozen=True)
@@ -141,8 +141,13 @@ async def insert_embeddings(
 
 
 async def total_llm_spend_usd(session: AsyncSession) -> Decimal:
-    """지금까지 기록된 LLM 지출(생성 + 2단계 채점) — 지출 한도 판정용(policies.md > 6.2)."""
+    """지금까지 기록된 LLM 지출(생성 + 2단계 채점 + 원인 분석 에이전트) — 지출 한도 판정용.
+
+    에이전트 비용은 `incidents.agent_result.usage.cost_usd`에 있다(policies.md > 3.8).
+    """
     generation = select(func.coalesce(func.sum(Trace.cost_usd), 0)).scalar_subquery()
     judging = select(func.coalesce(func.sum(Evaluation.cost_usd), 0)).scalar_subquery()
-    total = (await session.execute(select(generation + judging))).scalar_one()
+    agent_cost = Incident.agent_result["usage"]["cost_usd"].astext.cast(Numeric)
+    agent = select(func.coalesce(func.sum(agent_cost), 0)).scalar_subquery()
+    total = (await session.execute(select(generation + judging + agent))).scalar_one()
     return Decimal(total)
