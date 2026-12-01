@@ -9,14 +9,16 @@
   (0으로 기록하면 비용 절감률이 부풀려진다 — ADR-025)
 """
 
+import hmac
 import logging
 import re
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from opentelemetry import trace
@@ -32,6 +34,12 @@ from src.rag.generate import (
     PromptTemplate,
     build_prompt,
 )
+from src.rag.injection.runner import (
+    InjectionRunner,
+    RunnerBusyError,
+    RunNotStartableError,
+    abort_orphaned_runs,
+)
 from src.rag.retrieve import (
     PgVectorIndex,
     RetrievalConfig,
@@ -45,7 +53,7 @@ from src.sdk.cost import TableCostCalculator
 from src.sdk.semconv import check_semconv_lock
 from src.sdk.tracer import setup_tracing
 from src.shared.config import BaseAppSettings
-from src.shared.db import get_sessionmaker, with_db_retry
+from src.shared.db import get_sessionmaker, utc_now, with_db_retry
 from src.shared.version_registry import build_version_context, sync_versions
 from src.shared.versioning import DIRECTORY_KIND, ConfigSnapshot, VersionContext, scan_configs
 
@@ -57,6 +65,7 @@ MODEL_SOURCE = "configs/models/rag-gen-v1.yaml"
 RETRIEVAL_SOURCE = "configs/retrieval/rag-retrieval-v1.yaml"
 PRICING_SOURCE = "configs/pricing/anthropic-v1.yaml"
 CHAT_ROUTE = "/chat"
+INJECTION_ROUTE = "/internal/v1/injections/{run_id}"
 
 
 class RagSettings(BaseAppSettings):
@@ -71,9 +80,18 @@ class RagSettings(BaseAppSettings):
     configs_dir: Path = Path("configs")
     rag_corpus_path: Path | None = None
     git_commit: str | None = None  # 이미지 빌드 시 주입(Dockerfile ARG). 40자리 hex만 기록
+    # 주입 실험 (ADR-026) — 토큰이 없으면 내부 실행 엔드포인트를 열지 않는다
+    rag_internal_token: SecretStr | None = None
+    rag_question_set_path: Path | None = None
 
     @field_validator(
-        "anthropic_api_key", "embedding_revision", "rag_corpus_path", "git_commit", mode="before"
+        "anthropic_api_key",
+        "embedding_revision",
+        "rag_corpus_path",
+        "git_commit",
+        "rag_internal_token",
+        "rag_question_set_path",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
@@ -204,6 +222,35 @@ def _version_attrs(runtime: RagRuntime) -> dict[str, object]:
 
 
 @dataclass(frozen=True)
+class InjectionGate:
+    """주입 회차 내부 실행 — 공유 토큰과 RAG 프로세스당 실행기 1개."""
+
+    token: str
+    runner: InjectionRunner
+
+
+async def _build_injection(settings: RagSettings, rt: RagRuntime) -> InjectionGate | None:
+    """토큰이 있을 때만 실행기를 만든다. 남아 있는 RUNNING 회차는 고아이므로 정리한다."""
+    if settings.rag_internal_token is None:
+        return None
+    if settings.rag_question_set_path is None:
+        logger.warning("RAG_QUESTION_SET_PATH is not set — injection runs will not start")
+    try:
+        aborted = await with_db_retry(lambda: abort_orphaned_runs(get_sessionmaker(), utc_now()))
+        if aborted:
+            logger.warning("aborted %d orphaned injection run(s)", aborted)
+    except Exception as exc:  # noqa: BLE001 — DB가 없어도 RAG는 응답한다
+        logger.warning("orphaned run cleanup skipped: %s", type(exc).__name__)
+    runner = InjectionRunner(
+        rt,
+        get_sessionmaker(),
+        settings.configs_dir.resolve(),
+        settings.rag_question_set_path or Path("questions-not-configured.jsonl"),
+    )
+    return InjectionGate(settings.rag_internal_token.get_secret_value(), runner)
+
+
+@dataclass(frozen=True)
 class ChatOutcome:
     status: int
     answer: str | None
@@ -267,20 +314,55 @@ async def answer_question(
     return ChatOutcome(status, answer, trace_id)
 
 
-def create_app(runtime: RagRuntime | None = None) -> FastAPI:
-    """`runtime`을 주면 그대로 쓰고(테스트), 없으면 기동 시 설정에서 만든다."""
+def create_app(
+    runtime: RagRuntime | None = None, injection: "InjectionGate | None" = None
+) -> FastAPI:
+    """`runtime`·`injection`을 주면 그대로 쓰고(테스트), 없으면 기동 시 설정에서 만든다."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        app.state.runtime = runtime or await build_runtime(RagSettings())  # type: ignore[call-arg]
+        if runtime is None:
+            settings = RagSettings()  # type: ignore[call-arg]
+            app.state.runtime = await build_runtime(settings)
+            app.state.injection = await _build_injection(settings, app.state.runtime)
+        else:
+            app.state.runtime = runtime
         yield
+        if app.state.injection is not None:
+            await app.state.injection.runner.shutdown()
 
     app = FastAPI(title="aisv-rag", lifespan=lifespan)
+    app.state.injection = injection
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         fields = [".".join(str(p) for p in e["loc"][1:]) for e in exc.errors()]
         return JSONResponse(status_code=400, content={"error": "INVALID_REQUEST", "fields": fields})
+
+    @app.post(INJECTION_ROUTE, status_code=202, include_in_schema=False)
+    async def start_injection(
+        run_id: uuid.UUID,
+        request: Request,
+        x_internal_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """콘솔 전용 회차 시작 (api.md > 9.2). 토큰 미설정이면 엔드포인트가 없는 것과 같다."""
+        gate: InjectionGate | None = request.app.state.injection
+        if gate is None:
+            return _error(404, "NOT_FOUND")
+        if x_internal_token is None or not hmac.compare_digest(
+            x_internal_token.encode(), gate.token.encode()
+        ):
+            return _error(401, "UNAUTHORIZED")
+        try:
+            await gate.runner.start(run_id)
+        except RunnerBusyError:
+            return _error(409, "INJECTION_ALREADY_RUNNING")
+        except RunNotStartableError:
+            return _error(404, "INJECTION_RUN_NOT_FOUND")
+        except Exception as exc:  # noqa: BLE001 — 버전 미등록·질문 집합 없음
+            logger.warning("injection start failed: %s", type(exc).__name__)
+            return _error(503, "INJECTION_UNAVAILABLE")
+        return JSONResponse(status_code=202, content={"runId": str(run_id), "status": "RUNNING"})
 
     @app.post(CHAT_ROUTE, response_model=ChatResponse)
     async def chat(body: ChatRequest, request: Request) -> ChatResponse | JSONResponse:
