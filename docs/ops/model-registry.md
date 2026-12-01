@@ -122,8 +122,7 @@ path = snapshot_download(
 #    model.onnx + config.json + 토크나이저 파일이 저장소 루트 models/lettucedetect-onnx/ 에 생긴다 (Git 제외)
 cd model && uv run python -m src.convert.check_lettucedetect_onnx     --config configs/models/lettucedetect.yaml     --test-file src/data/processed/ragtruth/test.jsonl     --onnx-dir ../models/lettucedetect-onnx --report ../models/lettucedetect-onnx-check.json
 
-# 2) 워커 모델 볼륨으로 복사한다 (DETECTOR_ONNX_DIR 기본값 위치)
-docker compose cp models/lettucedetect-onnx worker:/app/models/
+# 2) compose가 저장소 루트 models/를 워커 /app/models에 읽기 전용으로 연결한다 (DETECTOR_ONNX_DIR 기본값 위치)
 docker compose restart worker
 ```
 
@@ -132,7 +131,7 @@ docker compose restart worker
 
 **3. 캐시 볼륨**
 
-캐시는 Docker 볼륨(`models:/app/models`)에 두어 재기동 때 다시 받지 않는다.
+HF에서 받는 모델(임베딩 등)은 Docker 볼륨(`hf_cache:/models/hf-cache`, `HF_HOME`)에 두어 재기동 때 다시 받지 않는다. 로컬 ONNX 폴더(2-1)는 볼륨이 아니라 저장소 루트 `models/`를 연결한다.
 `docker-compose.yml`에 이미 반영됨:
 
 ```yaml
