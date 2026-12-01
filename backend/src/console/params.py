@@ -1,5 +1,6 @@
 """조회 파라미터 공용 처리 — api.md > 0.1 (기간 `from`·`to`, UTC ISO 8601, 최대 90일)."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -52,3 +53,16 @@ def num(value: Decimal | float | int | None, digits: int = 6) -> float | None:
     if value is None:
         return None
     return round(float(value), digits)
+
+
+def parse_sort(sort: str | None, allowed: Iterable[str], default: str) -> tuple[str, bool]:
+    """`sort=field,desc` → (field, 내림차순 여부). 기본은 `default` 내림차순(api.md > 0.1)."""
+    if not sort:
+        return default, True
+    field, _, direction = sort.partition(",")
+    direction = direction or "desc"
+    if field not in set(allowed) or direction not in ("asc", "desc"):
+        raise ApiError(
+            "INVALID_REQUEST", details=[{"field": "sort", "reason": "허용되지 않는 정렬"}]
+        )
+    return field, direction == "desc"

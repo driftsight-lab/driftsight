@@ -28,6 +28,7 @@ from src.console.settings import (
     SESSION_TTL,
     get_console_settings,
 )
+from src.console.traces.router import router as traces_router
 from src.shared.db import get_sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ def create_app(
     app.state.factory = factory
     app.include_router(auth_router)
     app.include_router(metrics_router)
+    app.include_router(traces_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:
