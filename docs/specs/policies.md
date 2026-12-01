@@ -218,10 +218,10 @@ DB 제약이나 코드 조건으로 보장해야 하는 핵심 규칙이다. 구
 아래 규칙에 따라 baseline 창 목록을 선택한다.
 
 - **baseline 창 수**: 최근 정상 창 **12개**를 기본으로 사용한다 (5분 창 기준 1시간). 주입 실험 시간 창을 조정할 경우 이 값도 비례하여 조정한다.
-- **초기 기동**: baseline 창이 12개 미만이면 `DriftDetector`가 `deferred=True`를 반환한다. Drift Monitor는 이를 판정 보류로 처리하고 창을 쌓을 때까지 기다린다.
+- **초기 기동**: baseline 창이 12개 미만이면 `DriftDetector`가 `deferred=True`를 반환한다. Drift Monitor는 이를 판정 보류로 처리하고 창을 쌓을 때까지 기다린다. 이렇게 보류된 창도 표본이 30건 이상이면 이후 baseline 후보가 된다. 보류 창을 빼면 판정 기록이 없는 환경에서 baseline이 영원히 차지 않는다.
 - **인시던트 발생 구간 제외**: `is_drift=true`로 판정된 창과 `OPEN` / `INVESTIGATING` 인시던트가 열린 구간의 창은 baseline에 포함하지 않는다. 저하 구간이 baseline에 섞이면 다음 저하를 탐지하지 못한다.
 - **baseline 갱신 시점**: 인시던트가 `RESOLVED`로 전환된 직후, 해당 인시던트 구간을 제외한 최근 정상 창 12개로 baseline을 재구성한다.
-- **baseline 저장**: Drift Monitor는 baseline 창 목록을 별도로 저장하지 않는다. 판정 시점에 `quality_windows` 테이블에서 조건(같은 지표·판정기·창 길이, `is_drift=false`, `drift_score IS NOT NULL`(보류 아님), 최근 12개)으로 조회한다. 인시던트 구간은 같은 지표·판정기 인시던트(`DISMISSED` 제외)의 트리거 창 시작부터 `resolved_at`(열려 있으면 현재)까지다.
+- **baseline 저장**: Drift Monitor는 baseline 창 목록을 별도로 저장하지 않는다. 판정 시점에 `quality_windows` 테이블에서 조건(같은 지표·판정기·창 길이, `is_drift=false`, `sample_count >= 30`, 최근 12개)으로 조회한다. 인시던트 구간은 같은 지표·판정기 인시던트(`DISMISSED` 제외)의 트리거 창 시작부터 `resolved_at`(열려 있으면 현재)까지다.
 - **baseline 점수**: `DriftDetector`에 넘기는 baseline 창의 `scores`는 저장된 평균이 아니라 해당 창 구간의 트레이스 점수를 다시 읽어 채운다. 분포 비교 판정기(KS 검정 등)가 같은 입력을 받도록 하기 위해서다.
 
 ### 3.5 원인 분석 에이전트
