@@ -45,7 +45,7 @@ def build_server(tools: ReadOnlyTools) -> Server[Any]:
             content=[types.TextContent(type="text", text=text)], is_error="error" in result
         )
 
-    return Server("aisv-agent-tools", on_list_tools=list_tools, on_call_tool=call_tool)
+    return Server("driftsight-agent-tools", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 async def scope_for(
@@ -85,7 +85,7 @@ async def run(incident_id: uuid.UUID | None) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="AISV read-only MCP tools (stdio)")
+    parser = argparse.ArgumentParser(description="DriftSight read-only MCP tools (stdio)")
     parser.add_argument("--incident", type=uuid.UUID, default=None)
     asyncio.run(run(parser.parse_args().incident))
 

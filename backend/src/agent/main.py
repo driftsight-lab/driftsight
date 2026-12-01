@@ -131,7 +131,7 @@ def create_app(runtime: AgentRuntime | None = None) -> FastAPI:
         yield
 
     app = FastAPI(
-        title="aisv-agent", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="driftsight-agent", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
     if runtime is not None:
         app.state.runtime = runtime

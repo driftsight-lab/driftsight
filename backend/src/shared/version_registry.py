@@ -23,7 +23,7 @@ from src.shared.versioning import ConfigSnapshot, VersionContext, VersionRef
 
 
 async def _lock_source(session: AsyncSession, kind: str, source_path: str) -> None:
-    key = func.hashtext(f"aisv.version:{kind}:{source_path}")
+    key = func.hashtext(f"driftsight.version:{kind}:{source_path}")
     await session.execute(select(func.pg_advisory_xact_lock(key)))
 
 

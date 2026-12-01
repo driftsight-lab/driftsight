@@ -115,7 +115,7 @@ def payload(*spans_lists: list[dict[str, Any]], service: str = "rag") -> dict[st
                 "resource": {"attributes": [_attr("service.name", service)]},
                 "scopeSpans": [
                     {
-                        "scope": {"name": "aisv.rag"},
+                        "scope": {"name": "driftsight.rag"},
                         "spans": [s for spans in spans_lists for s in spans],
                     }
                 ],

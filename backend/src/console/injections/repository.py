@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.shared.models import InjectionEvent, InjectionRun
 from src.shared.models.enums import InjectionStatus
 
-_LOCK_KEY = "aisv.injection.start"
+_LOCK_KEY = "driftsight.injection.start"
 
 
 @dataclass(frozen=True)
