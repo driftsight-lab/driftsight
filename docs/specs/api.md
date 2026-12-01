@@ -394,7 +394,13 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `latencyMs` | 응답 지연 | number | N |
 | `versions` | `{prompt, model, retrieval}` 버전명 | object | Y |
 
-**비고**: 목록에는 본문 전문을 싣지 않는다. 응답 크기 1MB 제한(policies.md 5)을 지키기 위해 미리보기만 반환하고 전문은 상세에서 준다.
+**비고**
+
+- 목록에는 본문 전문을 싣지 않는다. 응답 크기 1MB 제한(policies.md 5)을 지키기 위해 미리보기만 반환하고 전문은 상세에서 준다.
+- 점수·라벨·라우팅 사유는 단계별 최신 평가 1건 기준이다(2.2 비고와 같다). `label`은 stage 2 라벨이 있으면 그 값, 없으면 stage 1 라벨이다. 1단계 검사 전이면 `routedReason`은 `none`이다.
+- `minScore`·`maxScore`는 1단계 점수에 적용하며 1단계 결과가 없는 트레이스는 제외된다. `routedReason`·`label` 필터도 위 기준 값에 적용한다.
+- `keyword`는 질문·응답 본문에 대한 대소문자 무시 부분 일치(`ILIKE`)다. `%`·`_`는 문자 그대로 찾는다.
+- `sort`는 `startedAt`(기본, `desc`)·`costUsd`·`latencyMs` 중 하나와 `asc`/`desc`다. 같은 값이면 `startedAt desc`로 정렬한다.
 
 ### 3.3 트레이스 상세 조회
 
@@ -412,7 +418,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `traceId` | 식별자 | string | N |
 | `question` | 질문 전문 | string | N |
 | `answer` | 응답 전문 | string | Y |
-| `contexts[]` | 검색 문맥 `{docId, score, text}` | array | Y |
+| `contexts[]` | 검색 문맥 `{docId, score, text}`. 수집 데이터에 점수가 없으면 `score`는 `null` | array | Y |
 | `status` | `OK` / `ERROR` | string | N |
 | `evaluations[].stage` | 1 또는 2 | number | N |
 | `evaluations[].evaluatorKey` | 평가자 식별자. 형식: `{모델명}-{서빙형식}`(interfaces.md `Detector.name` 참조) | string | N |
@@ -420,13 +426,14 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `evaluations[].label` | 라벨 | string | Y |
 | `evaluations[].routedReason` | 라우팅 사유 | string | N |
 | `evaluations[].reason` | 채점 이유(2단계) | string | Y |
-| `evaluations[].spans[]` | 하이라이트 구간 `{start, end, text, confidence}` | array | Y |
+| `evaluations[].spans[]` | 하이라이트 구간 `{start, end, text}`. `confidence`는 interfaces.md 결정(B)에 따라 제외 | array | Y |
 | `evaluations[].costUsd` | 검사 비용 | number | N |
 | `spans[]` | 단계별 스팬 `{name, kind, startedAt, endedAt, durationMs}` | array | Y |
 | `versions` | `{prompt, model, retrieval}` — 각 `{id, name}` | object | Y |
 | `usage` | `{inputTokens, outputTokens}` | object | N |
 | `costUsd` / `latencyMs` | 요청 비용·지연 | number | N |
 | `injectionRunId` | 주입 실험 회차 UUID | string | Y |
+| `truncated` | `{question, answer, contexts}` — 수집 단계에서 잘린 본문이 있는지 | object | N |
 
 **에러**: `INVALID_REQUEST` 400 / `UNAUTHORIZED` 401 / `TRACE_NOT_FOUND` 404
 
@@ -435,6 +442,13 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `evaluations[].spans[].start`/`end`는 **`answer` 문자열 기준 오프셋**이다. 원문을 가공(trim·치환)한 뒤 하이라이트를 적용하면 위치가 어긋난다.
 - `evaluations`는 평가자가 여럿일 수 있다(공개 모델 ↔ 자체 모델 비교, 교차 채점). 같은 `stage`에 행이 여러 개여도 화면이 깨지지 않아야 한다.
 - 2단계 결과가 없는 트레이스(`routedReason: "none"`)가 정상 다수다.
+- `truncated`의 값이 `true`이면 본문 끝에 "잘림" 표시를 붙인다. 원문을 다시 요청하는 경로는 없다.
+
+**본문 잘림과 1MB 제한**
+
+- 본문은 수집 단계(SDK)에서 telemetry.md 4.3 상한(질문 8KB·응답 32KB·문맥 128KB)으로 잘린 채 저장된다. 상세 응답은 이 저장값을 그대로 주므로 1MB를 넘지 않고, API에서 다시 자르지 않는다.
+- 잘림 여부는 `rag.request`·`rag.retrieve` 스팬의 `app.content.*_truncated` 속성에서 읽는다.
+- 1단계 탐지도 같은 잘린 `answer`를 입력으로 받으므로, 하이라이트 오프셋은 응답의 `answer`와 항상 맞는다.
 
 ---
 
@@ -907,8 +921,8 @@ stateDiagram-v2
 ## 미결정 사항
 
 - [ ]  실험 지표(8장) 저장 위치 — 결과 JSON 파일을 API가 읽을지, 전용 테이블을 만들지 (담당 `BOTH`, 기한 SP2 10주차)
-- [ ]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 자른 본문의 하이라이트 오프셋 정합 방법 (담당 `AI-SVC`, 기한 SP2)
-- [ ]  `keyword` 검색 구현 방식 — ILIKE 부분 일치로 시작하되 느려지면 전문 검색 인덱스 검토 (담당 `AI-SVC`, 기한 SP3)
+- [x]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 결정: 수집 단계 상한으로 잘린 값을 저장·반환하고 `truncated`로 표시. 오프셋은 저장된 `answer` 기준(3.3 본문 잘림과 1MB 제한)
+- [x]  `keyword` 검색 구현 방식 — 결정: ILIKE 부분 일치(3.2 비고). 느려지면 전문 검색 인덱스 검토
 - [ ]  Console API 응답 형식 최종 합의 — 특히 4.4(A/B 비교)와 6.2(시뮬레이션)는 AI-MDL 확정 필요 (담당 `BOTH`, **기한 2026-10-28**)
 - [ ]  알림 설정 저장 kind — `versions(kind='routing')`을 쓸지 별도 `kind`를 만들지 (담당 `AI-SVC`, 기한 SP3)
 - [ ]  `POST /injections`의 `immediate` 옵션 — `mode='experiment'`일 때 서버가 거부할지 (담당 `BOTH`, 기한 SP3)
