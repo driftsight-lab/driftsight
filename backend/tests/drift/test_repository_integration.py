@@ -27,6 +27,7 @@ async def _baseline(factory: Factory, *, size: int = 300) -> list[datetime]:
             window_sec=size,
             before=T0,
             limit=12,
+            min_samples=30,
         )
     return [start for start, _ in got]
 
@@ -58,19 +59,20 @@ async def test_samples_use_started_at_and_score_conversion(factory: Factory) -> 
     assert [x.hallucinated for x in got] == [False, False, True, False]
 
 
-async def test_baseline_excludes_deferred_drift_and_incident_span(factory: Factory) -> None:
+async def test_baseline_excludes_small_sample_drift_and_incident_span(factory: Factory) -> None:
     hour_ago = T0 - timedelta(hours=1)
     async with factory() as s, s.begin():
         for i in range(6):  # 08:00 ~ 08:25 정상
             await add_window(s, hour_ago + W * i)
-        await add_window(s, T0 - W * 6, drift_score=None)  # 보류
+        await add_window(s, hour_ago - W, drift_score=None)  # baseline 부족 보류 → 포함
+        await add_window(s, T0 - W * 6, drift_score=None, sample_count=29)  # 표본 부족 → 제외
         trig = await add_window(s, T0 - W * 5, is_drift=True, drift_score=0.5)
         await add_window(s, T0 - W * 4)  # 인시던트 열린 구간
         await add_incident(s, trig, T0 - W * 4)
         await add_window(s, T0 - W * 3, detector="ks_test")  # 다른 판정기
         await add_window(s, T0 - W * 2, size_sec=900)  # 다른 창 길이
         await add_window(s, T0)  # before 이후
-    assert await _baseline(factory) == [hour_ago + W * i for i in range(5, -1, -1)]
+    assert await _baseline(factory) == [hour_ago + W * i for i in range(5, -2, -1)]
 
 
 async def test_baseline_reincludes_after_resolved_and_ignores_dismissed(factory: Factory) -> None:

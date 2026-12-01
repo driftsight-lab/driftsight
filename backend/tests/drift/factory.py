@@ -112,13 +112,14 @@ async def add_window(
     is_drift: bool = False,
     drift_score: float | None = 0.01,
     mean_score: float | None = 0.9,
+    sample_count: int = 40,
 ) -> int:
     window = QualityWindow(
         metric=metric,
         window_start=start,
         window_end=start + timedelta(seconds=size_sec),
         window_size_sec=size_sec,
-        sample_count=40,
+        sample_count=sample_count,
         mean_score=None if mean_score is None else Decimal(str(mean_score)),
         hallucination_rate=None,
         drift_score=None if drift_score is None else Decimal(str(drift_score)),

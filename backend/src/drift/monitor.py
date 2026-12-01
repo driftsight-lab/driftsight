@@ -189,6 +189,7 @@ class DriftMonitor:
             window_sec=window.size_sec,
             before=window.start,
             limit=BASELINE_WINDOWS,
+            min_samples=MIN_SAMPLES,
         )
         if len(spans) < BASELINE_WINDOWS:
             return {**DEFERRED, "detail": f"baseline {len(spans)} < {BASELINE_WINDOWS}"}
