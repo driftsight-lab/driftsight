@@ -18,6 +18,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from src.drift.detectors import build_bindings
+from src.drift.incidents import IncidentStep
 from src.drift.metrics import DriftMetrics
 from src.drift.monitor import DriftMonitor
 from src.drift.settings import DriftSettings, get_drift_settings
@@ -29,12 +30,18 @@ logger = logging.getLogger("src.drift")
 
 
 def build_monitor(settings: DriftSettings) -> DriftMonitor:
+    metrics = DriftMetrics.create()
     return DriftMonitor(
         get_sessionmaker(),
         build_bindings(settings),
         window_sec=settings.drift_window_seconds,
         settle_sec=settings.drift_settle_seconds,
-        metrics=DriftMetrics.create(),
+        metrics=metrics,
+        on_recorded=IncidentStep(
+            settings.incident_pair,
+            cooldown_sec=settings.drift_incident_cooldown_seconds,
+            metrics=metrics,
+        ),
     )
 
 

@@ -15,6 +15,7 @@ from src.sdk.metrics import METER_NAME
 class DriftMetrics:
     window_evaluated: Counter  # 레이블 detector, metric, deferred
     detected: Counter  # 레이블 detector, metric
+    incident_created: Counter  # 레이블 metric
 
     @classmethod
     def create(cls, meter: Meter | None = None) -> "DriftMetrics":
@@ -24,4 +25,7 @@ class DriftMetrics:
                 "app.drift.window.evaluated", description="평가한 시간 창 수"
             ),
             detected=m.create_counter("app.drift.detected.count", description="저하 판정 수"),
+            incident_created=m.create_counter(
+                "app.incident.created.count", description="생성된 인시던트 수"
+            ),
         )

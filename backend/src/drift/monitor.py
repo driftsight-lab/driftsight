@@ -4,7 +4,9 @@
 - 표본 30건 미만·baseline 창 12개 미만이면 판정기 결과와 관계없이 보류로 기록한다.
 - 판정기 예외(`DriftInputError`·`DriftConfigError`)는 그 쌍만 건너뛴다. 임베딩이 없으면
   임베딩 거리 판정만 빠지고 점수 기반 판정은 계속된다(policies.md > 6.2).
-- 같은 트랜잭션에서 `on_recorded` 훅을 부른다. 인시던트 생성(S-9-3)이 이 자리에 붙는다.
+- 같은 트랜잭션에서 `on_recorded` 훅(인시던트 생성·종료)을 부른다.
+- 커밋 뒤에 `after_commit` 훅(알림 발송·에이전트 조사)을 부른다. 이 훅의 실패는 기록하고
+  삼킨다. 창 기록과 인시던트는 이미 커밋되어 있다(policies.md > 3.6 발송 실패).
 """
 
 import logging
@@ -48,6 +50,7 @@ class RecordedWindow:
 
 
 RecordedHook = Callable[[AsyncSession, Sequence[RecordedWindow]], Awaitable[None]]
+AfterCommitHook = Callable[[Sequence[RecordedWindow]], Awaitable[None]]
 
 
 def normalize(verdict: DriftVerdict) -> DriftVerdict:
@@ -99,6 +102,7 @@ class DriftMonitor:
         settle_sec: int,
         metrics: DriftMetrics | None = None,
         on_recorded: RecordedHook | None = None,
+        after_commit: AfterCommitHook | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         if not bindings:
@@ -109,6 +113,7 @@ class DriftMonitor:
         self._settle_sec = settle_sec
         self._metrics = metrics or DriftMetrics.create()
         self._on_recorded = on_recorded
+        self._after_commit = after_commit
         self._now = now
 
     async def tick(self) -> list[RecordedWindow]:
@@ -146,6 +151,11 @@ class DriftMonitor:
                 recorded.append(RecordedWindow(row_id, binding, window, record, verdict))
             if recorded and self._on_recorded is not None:
                 await self._on_recorded(session, recorded)
+        if recorded and self._after_commit is not None:
+            try:
+                await self._after_commit(recorded)
+            except Exception:
+                logger.exception("drift after-commit hook failed for %s", window.start.isoformat())
         return recorded
 
     async def _judge(
