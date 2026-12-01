@@ -40,7 +40,7 @@ def test_protocol_members_match_spec(protocol: type, members: set[str]) -> None:
     ],
 )
 def test_batch_first_signatures(method: object, params: list[str]) -> None:
-    assert list(inspect.signature(method).parameters) == params  # type: ignore[arg-type]
+    assert list(inspect.signature(method).parameters) == params
 
 
 def test_batch_limits_match_input_constraints() -> None:
