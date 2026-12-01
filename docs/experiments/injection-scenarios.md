@@ -53,7 +53,7 @@
 | --- | --- |
 | 형식 | `SCN-{3자리 숫자}` (예: `SCN-001`) |
 | 파일명 | `SCN-{3자리}-{kebab-case-제목}.yaml` (예: `SCN-001-prompt-change.yaml`) |
-| 위치 | `injection/scenarios/` |
+| 위치 | `configs/scenarios/` (api.md 9.2와 같은 위치. 버전 레지스트리는 이 디렉터리를 버전으로 등록하지 않는다) |
 | API | `POST /api/v1/injections`의 `scenarioId`에 `SCN-001` 형식 그대로 전달 |
 | DB | `injection_runs.scenario_id`에 동일 문자열 저장 |
 | 정상 대조 | `SCN-000` 예약 |
@@ -124,10 +124,10 @@ label: integer               # 0 또는 1. 회차 라벨
 injected: boolean            # label=1이면 true
 
 baseline:                    # 회차 시작 시 적용할 기준 설정
-  prompt: string             # configs/prompts/ 버전명
-  model: string              # 생성 모델 식별자
-  top_k: integer
-  chunk_size: integer
+  prompt: string             # configs/prompts/ 파일 이름(확장자 제외) = versions.name
+  model: string              # configs/models/ 파일 이름(확장자 제외) = versions.name
+  top_k: integer             # 검색 문서 수. 바꾸면 런타임 검색 설정 버전이 새로 생긴다
+  chunk_size: integer        # 적재된 코퍼스의 청크 크기와 같아야 한다(재색인은 런타임에 하지 않는다)
 
 traffic:                     # 트래픽 생성기 설정
   question_set: string       # 질문 집합 식별자 (msmarco_eval_v1 기준)
@@ -166,6 +166,7 @@ metadata:
 | `events[].at_minute < traffic.duration_min` | 거부 |
 | `events[].change`의 키가 `baseline`에 존재 | 거부 |
 | `change`가 가리키는 버전이 `configs/`에 존재 | 거부 |
+| `baseline.chunk_size`가 검색 설정과 같고, `change`에 `chunk_size`가 없음 (재색인 필요 — SCN-004 IS-5에서 다룬다) | 거부 |
 | `at_minute`이 같은 이벤트가 둘 이상 없음 | 거부 |
 | 주입 전 정상 구간이 최소 15분 | 경고 (표본 부족으로 드리프트 판정 보류 가능) |
 
@@ -270,7 +271,7 @@ SP2에서는 **SCN-001 하나만 수동 주입으로 시연**한다. SP3에서 6
 | 항목 | 확인 내용 |
 | --- | --- |
 | 설정 파일 | `change`가 가리키는 버전이 `configs/`에 커밋되어 있는가 |
-| 단가표 | 교체 모델이 `configs/pricing.yaml`에 있는가 |
+| 단가표 | 교체 모델이 `configs/pricing/`에 있는가 |
 | 디코이 파일 | `D-NOOP`용 해시 변경 파일이 준비되어 있는가 |
 | 질문 집합 | `question_set`이 적재되어 있는가 |
 | 서버 상태 | 검사 큐(`app.eval.queue.depth`)가 비어 있는가 |
