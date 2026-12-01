@@ -35,6 +35,8 @@ class ConsoleSettings(BaseAppSettings):
     configs_dir: Path = Path("configs")
     rag_internal_url: str = "http://rag:8000"
     rag_internal_token: SecretStr | None = None
+    # 실험 지표 (api.md > 8.2) — 실험 결과 파일 디렉터리 (protocol.md > 0.3)
+    experiment_results_dir: Path = Path("docs/experiments/results")
 
     @field_validator("rag_internal_token", mode="before")
     @classmethod

@@ -204,9 +204,12 @@ services:
       CONFIGS_DIR: /app/configs
       RAG_INTERNAL_URL: http://rag:8000
       RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
+      # 실험 지표 — 결과 JSON 파일을 읽는다 (api.md 8.2)
+      EXPERIMENT_RESULTS_DIR: /app/experiment-results
       OTEL_SERVICE_NAME: console
     volumes:
       - ./configs:/app/configs:ro
+      - ./docs/experiments/results:/app/experiment-results:ro
     mem_limit: 384m
     depends_on:
       postgres:
