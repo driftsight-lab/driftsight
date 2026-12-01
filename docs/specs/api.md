@@ -847,17 +847,59 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 }
 ```
 
+```json
+{
+  "name": "get_quality_timeseries",
+  "description": "지표의 5분 창 품질 시계열을 판정 결과와 함께 반환한다.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "metric":       { "type": "string", "enum": ["quality_score","hallucination_rate","embedding_distance"] },
+      "from":         { "type": "string" },
+      "to":           { "type": "string" },
+      "detectorName": { "type": "string", "enum": ["fixed_threshold","ks_test","embedding_distance"],
+                        "description": "생략하면 조사 중인 인시던트의 판정기" }
+    },
+    "required": ["metric", "from", "to"]
+  }
+}
+```
+
+```json
+{
+  "name": "get_judge_feedback",
+  "description": "트레이스 1건의 1·2단계 검사 결과(점수·라벨·채점 이유·환각 구간)를 반환한다.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "traceId": { "type": "string", "description": "32자 hex 트레이스 ID" }
+    },
+    "required": ["traceId"]
+  }
+}
+```
+
+**도구별 반환 형식** — Console API 응답 조립을 그대로 쓴다.
+
+| 도구 | 반환 |
+| --- | --- |
+| `list_version_changes` | `{ changes: [4.3 응답 원소] }` |
+| `get_quality_timeseries` | `{ metric, detectorName, windowSizeSec, points: [2.3 `points[]` 원소] }` |
+| `compare_versions` | 4.4 응답. `from`·`to`를 생략하면 조회 범위 전체 |
+| `search_traces` | `{ traces: [3.2 응답 원소 + questionPreview·answerPreview 300자] }`. `versionId`는 종류(prompt·model·retrieval)를 버전 행에서 찾아 그 열로 거른다 |
+| `get_judge_feedback` | `{ traceId, startedAt, questionPreview, answerPreview, evaluations: [3.3 `evaluations[]` 원소] }` |
+
 ### 11.3 공통 제약
 
 | 항목 | 규칙 |
 | --- | --- |
 | 권한 | DB read-only 계정. `INSERT`/`UPDATE`/`DELETE` 시도 시 DB가 거부 |
-| 조회 범위 | `estimated_start_at` 기준 직전 24시간으로 제한 (policies.md 3.5) |
-| 결과 크기 | 도구 1회 호출의 반환 크기 상한 32KB. 초과 시 잘라내고 `truncated: true` |
+| 조회 범위 | `[estimated_start_at − 24시간, 조사 시작 시각)`으로 제한 (policies.md 3.5). 요청 기간이 범위를 벗어나면 범위 안으로 잘라 조회하고 결과에 `scope`(실제 조회 기간)를 붙인다. 범위와 겹치지 않거나 범위 밖 트레이스를 지정하면 오류 |
+| 결과 크기 | 도구 1회 호출의 반환 크기 상한 32KB(UTF-8 직렬화 기준). 초과 시 목록 뒤쪽 원소부터 빼고 `truncated: true` |
 | 본문 길이 | `search_traces`의 질문·응답은 300자로 자른다 |
 | 호출 한도 | 조사 1건당 12회 / 토큰 60,000 (policies.md 2.1). 초과 시 규칙 기반 폴백 |
 | 기록 | 모든 호출은 `agent_steps`에 순서대로 저장. 화면에 보이지 않는 조사 단계는 존재하지 않는다 |
-| 오류 처리 | 도구 오류는 예외로 올리지 않고 `{ "error": "..." }` 반환 |
+| 오류 처리 | 도구 오류(입력 검증 실패·범위 밖·대상 없음·DB 오류)는 예외로 올리지 않고 `{ "error": "..." }` 반환 |
 
 ---
 
