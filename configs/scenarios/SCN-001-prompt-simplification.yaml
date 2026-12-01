@@ -1,0 +1,42 @@
+# 주입 시나리오 (docs/experiments/injection-scenarios.md > 4. YAML 스키마)
+# 상세·정답 라벨: docs/experiments/scenarios/SCN-001-prompt-simplification.md
+scenario_id: SCN-001
+title: "프롬프트 간결화 변경"
+change_type: PROMPT_CHANGE
+expression_type: OMISSION
+difficulty: MEDIUM
+label: 1
+injected: true
+
+baseline:
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
+
+traffic:
+  question_set: msmarco_eval_v1
+  rps: 0.5
+  duration_min: 90
+
+seed: 42
+
+events:
+  - at_minute: 20
+    change: { model: rag-gen-v1-noop }   # 주석만 다른 같은 모델 설정 — 해시만 바뀐다
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 주입 직전에 무관한 변경을 섞어 규칙 기반 기준선을 무력화한다"
+  - at_minute: 30
+    change: { prompt: rag-qa-v1-terse }
+    is_decoy: false
+    note: "정답. 간결하게 답하라는 지시를 추가해 근거 인용이 빠지게 한다"
+
+expected:
+  detectable_by: [ks_test, embedding_distance]
+  expected_delay_min: 10
+  quality_drop: MODERATE
+
+metadata:
+  source: "Anthropic 2026-04-23 사후 분석 — 시스템 프롬프트 변경(R2-③)"
+  created_by: "AI-SVC"
+  created_at: "2026-10-25T00:00:00Z"

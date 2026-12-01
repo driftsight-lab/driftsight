@@ -47,7 +47,7 @@ from src.sdk.tracer import setup_tracing
 from src.shared.config import BaseAppSettings
 from src.shared.db import get_sessionmaker, with_db_retry
 from src.shared.version_registry import build_version_context, sync_versions
-from src.shared.versioning import ConfigSnapshot, VersionContext, scan_configs
+from src.shared.versioning import DIRECTORY_KIND, ConfigSnapshot, VersionContext, scan_configs
 
 logger = logging.getLogger(__name__)
 
@@ -112,9 +112,12 @@ def _error(status: int, code: str) -> JSONResponse:
 
 
 def _snapshots(settings: RagSettings) -> tuple[list[ConfigSnapshot], dict[str, ConfigSnapshot]]:
-    """`configs/`를 스냅샷으로. source_path는 configs의 상위(저장소 루트·/app) 기준."""
+    """`configs/`를 스냅샷으로. source_path는 configs의 상위(저장소 루트·/app) 기준.
+
+    버전 종류 디렉터리만 읽는다 — `scenarios/`(주입 시나리오)·`otel/`은 버전이 아니다.
+    """
     configs_dir = settings.configs_dir.resolve()
-    snaps = scan_configs([configs_dir], root=configs_dir.parent)
+    snaps = scan_configs([configs_dir / d for d in DIRECTORY_KIND], root=configs_dir.parent)
     return snaps, {s.source_path: s for s in snaps}
 
 
