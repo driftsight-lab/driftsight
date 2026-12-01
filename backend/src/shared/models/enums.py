@@ -49,6 +49,55 @@ class RoutedReason(StrEnum):
     NONE = "none"
 
 
+class QualityMetric(StrEnum):
+    QUALITY_SCORE = "quality_score"
+    HALLUCINATION_RATE = "hallucination_rate"
+    EMBEDDING_DISTANCE = "embedding_distance"
+
+
+class DetectorName(StrEnum):
+    FIXED_THRESHOLD = "fixed_threshold"
+    KS_TEST = "ks_test"
+    EMBEDDING_DISTANCE = "embedding_distance"
+
+
+class IncidentStatus(StrEnum):
+    OPEN = "OPEN"
+    INVESTIGATING = "INVESTIGATING"
+    RESOLVED = "RESOLVED"
+    DISMISSED = "DISMISSED"
+
+
+class McpTool(StrEnum):
+    LIST_VERSION_CHANGES = "list_version_changes"
+    GET_QUALITY_TIMESERIES = "get_quality_timeseries"
+    COMPARE_VERSIONS = "compare_versions"
+    SEARCH_TRACES = "search_traces"
+    GET_JUDGE_FEEDBACK = "get_judge_feedback"
+
+
+class NotificationChannel(StrEnum):
+    SLACK = "slack"
+    EMAIL = "email"
+
+
+class NotificationStatus(StrEnum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+
+
+class InjectionMode(StrEnum):
+    EXPERIMENT = "experiment"
+    DEMO = "demo"
+
+
+class InjectionStatus(StrEnum):
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    ABORTED = "ABORTED"
+
+
 def check_in(column: str, enum: type[StrEnum]) -> str:
     """`column IN ('a','b')` CHECK 식."""
     values = ",".join(f"'{member.value}'" for member in enum)
