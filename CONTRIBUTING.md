@@ -409,13 +409,16 @@ gh pr create --draft --base develop --web  # 브라우저에서 템플릿이 채
 
    | 체크 (`ci.yml` 잡) | 내용 |
    | --- | --- |
-   | `pr-lint` | PR 제목·브랜치 이름·연결 이슈(`Closes #`) |
-   | `quality-check` | PR 커밋 범위 비밀값 스캔(gitleaks, 예외는 `.gitleaks.toml`), backend·model 린트·포맷·타입·단위 테스트 |
-   | `integration-test` | PostgreSQL(pgvector) 서비스 컨테이너로 backend `pytest -m integration` |
+   | `pr-lint` | PR 제목·브랜치 이름·연결 이슈(`Closes #`) — **필수** |
+   | `secret-scan` | PR 커밋 범위 비밀값 스캔(gitleaks, 예외는 `.gitleaks.toml`) |
+   | `backend-check` | backend 린트·포맷·타입·단위 테스트 |
+   | `backend-integration` | PostgreSQL(pgvector) 서비스 컨테이너로 backend `pytest -m integration` |
+   | `model-check` | model 린트·포맷·단위 테스트 |
    | `frontend-check` | frontend `npm run lint`·`tsc --noEmit`·`npm run build` |
-   | `image-build` | backend·frontend Docker 이미지 빌드(push 없음) |
+   | `quality-check` | 위 5개 잡이 모두 성공했는지 확인하는 종합 잡 — **필수** |
 
    - base 브랜치와 관계없이 모든 PR에서 돈다(Stack PR 포함).
+   - Docker 이미지 빌드(`image.yml`의 `image-build`)는 Dockerfile·의존성 파일이 바뀐 PR에서만 돌고, 병합을 막지 않는다.
 2. 프롬프트·모델·검색 로직을 바꿨다면 `eval` 라벨을 붙여 평가 결과를 받는다.
 3. 준비되면 `Ready for review` (`gh pr ready`)
 

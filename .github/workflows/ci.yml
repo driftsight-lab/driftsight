@@ -44,8 +44,8 @@ jobs:
             exit 1
           fi
 
-  quality-check:
-    name: quality-check
+  secret-scan:
+    name: secret-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,65 +59,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.0/gitleaks_8.21.0_linux_x64.tar.gz | tar -xz
-          ./gitleaks detect --source . --config .gitleaks.toml --redact -v             --log-opts="${BASE_SHA}..${HEAD_SHA}"
+          ./gitleaks detect --source . --config .gitleaks.toml --redact -v \
+            --log-opts="${BASE_SHA}..${HEAD_SHA}"
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-
-      - name: Setup Python 3.12
-        run: uv python install 3.12
-
-      - name: Install dependencies (backend)
-        working-directory: backend
-        run: uv sync --locked
-
-      - name: Lint / Format / Type check (backend)
-        working-directory: backend
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
-          uv run mypy src
-
-      - name: Test (backend)
-        working-directory: backend
-        run: uv run pytest -q
-
-      - name: Install dependencies (model)
-        working-directory: model
-        run: uv sync --locked
-
-      - name: Lint / Format / Type check (model)
-        working-directory: model
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
-
-      - name: Test (model)
-        working-directory: model
-        run: uv run pytest -q
-  integration-test:
-    name: integration-test
+  backend-check:
+    name: backend-check
     runs-on: ubuntu-latest
-    # 통합 테스트는 PostgreSQL(pgvector)만 있으면 된다 — compose와 같은 이미지
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: aisv
-          POSTGRES_DB: aisv
-          # CI 일회용 컨테이너라 비밀번호 없이 연다(로컬·배포 DB에는 쓰지 않는다)
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U aisv"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql+asyncpg://aisv@localhost:5432/aisv
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -129,13 +79,86 @@ jobs:
       - name: Setup Python 3.12
         run: uv python install 3.12
 
-      - name: Install dependencies (backend)
-        working-directory: backend
+      - name: Install dependencies
         run: uv sync --locked
 
-      - name: Integration test (backend)
+      - name: Lint / Format / Type check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src
+
+      - name: Unit test
+        run: uv run pytest -q
+
+  backend-integration:
+    name: backend-integration
+    runs-on: ubuntu-latest
+    # 통합 테스트는 PostgreSQL(pgvector)만 있으면 된다 — compose와 같은 이미지
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: driftsight
+          POSTGRES_DB: driftsight
+          # CI 일회용 컨테이너라 비밀번호 없이 연다(로컬·배포 DB에는 쓰지 않는다)
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U driftsight"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://driftsight@localhost:5432/driftsight
+    defaults:
+      run:
         working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Setup Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Integration test
         run: uv run pytest -q -m integration
+
+  model-check:
+    name: model-check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: model
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Setup Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint / Format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Unit test
+        run: uv run pytest -q
 
   frontend-check:
     name: frontend-check
@@ -154,40 +177,35 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies (frontend)
+      - name: Install dependencies
         run: npm ci
 
-      - name: Lint (frontend)
+      - name: Lint
         run: npm run lint
 
-      - name: Type check (frontend)
+      - name: Type check
         run: npx tsc --noEmit
 
-      - name: Build (frontend)
+      - name: Build
         run: npm run build
 
-  image-build:
-    name: image-build
+  # develop·main 보호 규칙의 필수 체크 이름(quality-check)을 유지하는 종합 job.
+  # 앞 job이 실패하면 이 job은 기본적으로 skip되고, skip된 필수 체크는 통과로 처리된다 —
+  # always()로 항상 실행하고 결과를 직접 확인해 실패시킨다.
+  quality-check:
+    name: quality-check
     runs-on: ubuntu-latest
-    # CD(main push)와 같은 빌드 설정으로 이미지가 만들어지는지만 본다. push하지 않는다
+    if: always()
+    needs: [secret-scan, backend-check, backend-integration, model-check, frontend-check]
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: backend 이미지 빌드
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          push: false
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
-
-      - name: frontend 이미지 빌드
-        uses: docker/build-push-action@v5
-        with:
-          context: ./frontend
-          push: false
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+      - name: Check results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "❌ a required check did not succeed"
+              exit 1
+            fi
+          done
