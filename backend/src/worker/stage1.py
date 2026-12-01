@@ -3,13 +3,14 @@
 `WorkerLoop`의 `JobHandler`다. 모든 트레이스가 1단계를 거친다(미검사 0건).
 
 - 추론(탐지·임베딩)은 스레드에서 돌려 이벤트 루프를 막지 않는다
-- 라우팅은 `route`로 끼운다. 기본값은 모두 `none`(2단계 미연결 상태)
+- 라우팅은 `RoutingStep`으로 끼운다. 정책은 입력과 같은 세션에서 배치마다 읽는다.
+  없으면 모두 `none`(2단계 미연결 상태)
 - 1단계 비용은 0으로 기록한다(자체 CPU 추론)
 - 응답이 없는 트레이스는 입력 검증 실패로 재시도 없이 `FAILED` 처리한다
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -30,8 +31,8 @@ from src.worker.results import (
     insert_evaluations,
     load_traces,
 )
+from src.worker.routing import RoutingPolicy, RoutingStep
 
-RouteFn = Callable[[Sequence[DetectionResult]], list[RoutingDecision]]
 SCORE_STEP = Decimal("0.0001")  # evaluations.score NUMERIC(5,4)
 
 
@@ -79,18 +80,21 @@ class Stage1Handler:
         sessionmaker: async_sessionmaker[AsyncSession],
         detector: Detector,
         embedder: Embedder | None = None,
-        route: RouteFn = no_routing,
+        routing: RoutingStep | None = None,
         metrics: WorkerMetrics | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._detector = detector
         self._embedder = embedder
-        self._route = route
+        self._routing = routing
         self._metrics = metrics or WorkerMetrics.create()
 
     async def process(self, jobs: Sequence[ClaimedJob]) -> ProcessedBatch:
+        policy: RoutingPolicy | None = None
         async with self._sessionmaker() as session:
             traces = await load_traces(session, [j.trace_pk for j in jobs])
+            if self._routing is not None:
+                policy = await self._routing.current_policy(session)
 
         errors: dict[int, JobError] = {}
         ready: list[TraceInput] = []
@@ -109,7 +113,11 @@ class Stage1Handler:
         self._metrics.stage1_batch_size.record(len(ready), {"detector": self._detector.name})
         for r in results:
             self._metrics.job_duration.record(r["latency_ms"], {"stage": "1"})
-        decisions = self._route(results)
+        decisions = (
+            self._routing.decide(results, policy)
+            if self._routing is not None and policy is not None
+            else no_routing(results)
+        )
         rows = [
             stage1_row(t.trace_pk, self._detector.name, r, d["reason"])
             for t, r, d in zip(ready, results, decisions, strict=True)

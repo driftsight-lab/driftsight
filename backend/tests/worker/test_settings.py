@@ -40,3 +40,19 @@ def test_unknown_detector_format_is_rejected(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("DETECTOR_FORMAT", "pytorch")
     with pytest.raises(ValidationError):
         WorkerSettings()  # type: ignore[call-arg]
+
+
+def test_routing_defaults_match_env_setup() -> None:
+    s = WorkerSettings()  # type: ignore[call-arg]
+    assert (s.worker_onnx_threshold, s.worker_sample_rate) == (0.6, 0.05)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("WORKER_ONNX_THRESHOLD", "1.2"), ("WORKER_SAMPLE_RATE", "-0.1")]
+)
+def test_routing_policy_out_of_range_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        WorkerSettings()  # type: ignore[call-arg]
