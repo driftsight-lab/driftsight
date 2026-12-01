@@ -54,7 +54,9 @@ def test_code_value_checks_present() -> None:
 def test_check_in_renders_all_values() -> None:
     expr = check_in("kind", VersionKind)
 
-    assert expr == ("kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing')")
+    assert expr == (
+        "kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing','notification')"
+    )
 
 
 def test_immutable_tables_have_no_updated_at() -> None:
