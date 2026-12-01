@@ -60,7 +60,8 @@ class Trace(Base):
         ForeignKey("versions.id", ondelete="RESTRICT")
     )
     injection_run_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid, ForeignKey("injection_runs.id", ondelete="RESTRICT")
+        Uuid,
+        ForeignKey("injection_runs.id", ondelete="RESTRICT", name="fk_traces_injection_run_id"),
     )
     status: Mapped[str] = mapped_column(String(20))
     error_message: Mapped[str | None] = mapped_column(Text)
