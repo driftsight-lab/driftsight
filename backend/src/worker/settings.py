@@ -2,11 +2,12 @@
 
 import os
 import socket
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 
 from src.shared.config import BaseAppSettings
 
@@ -28,9 +29,20 @@ class WorkerSettings(BaseAppSettings):
     detector_onnx_dir: Path = Path("/app/models/lettucedetect-onnx")
     embedding_repo: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_revision: str | None = None
+    # 2단계 채점 (policies.md > 3.2 · 6.2, ADR-015). 채점 프롬프트·단가표는 configs/에서 읽는다
+    worker_llm_stage_enabled: bool = True
+    anthropic_api_key: SecretStr | None = None
+    llm_judge_model: str = "claude-sonnet-5-5"
+    llm_judge_max_tokens: int = Field(default=8192, ge=1)
+    llm_budget_usd: Decimal = Field(default=Decimal("200"), ge=0)
+    configs_dir: Path = Path("configs")
 
     @field_validator(
-        "detector_revision", "embedding_revision", "otel_exporter_otlp_endpoint", mode="before"
+        "detector_revision",
+        "embedding_revision",
+        "otel_exporter_otlp_endpoint",
+        "anthropic_api_key",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:

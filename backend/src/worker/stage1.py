@@ -6,6 +6,8 @@
 - 라우팅은 `RoutingStep`으로 끼운다. 정책은 입력과 같은 세션에서 배치마다 읽는다.
   없으면 모두 `none`(2단계 미연결 상태)
 - 1단계 비용은 0으로 기록한다(자체 CPU 추론)
+- `to_stage2=True` 건은 `Stage2Step`으로 채점해 같은 트랜잭션에서 1단계 행 뒤에 저장한다.
+  지출 한도는 배치마다 입력과 같은 세션에서 확인한다
 - 응답이 없는 트레이스는 입력 검증 실패로 재시도 없이 `FAILED` 처리한다
 """
 
@@ -32,6 +34,7 @@ from src.worker.results import (
     load_traces,
 )
 from src.worker.routing import RoutingPolicy, RoutingStep
+from src.worker.stage2 import Stage2Step
 
 SCORE_STEP = Decimal("0.0001")  # evaluations.score NUMERIC(5,4)
 
@@ -82,19 +85,24 @@ class Stage1Handler:
         embedder: Embedder | None = None,
         routing: RoutingStep | None = None,
         metrics: WorkerMetrics | None = None,
+        stage2: Stage2Step | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._detector = detector
         self._embedder = embedder
         self._routing = routing
+        self._stage2 = stage2
         self._metrics = metrics or WorkerMetrics.create()
 
     async def process(self, jobs: Sequence[ClaimedJob]) -> ProcessedBatch:
         policy: RoutingPolicy | None = None
+        stage2_open = False
         async with self._sessionmaker() as session:
             traces = await load_traces(session, [j.trace_pk for j in jobs])
             if self._routing is not None:
                 policy = await self._routing.current_policy(session)
+            if self._stage2 is not None:
+                stage2_open = await self._stage2.within_budget(session)
 
         errors: dict[int, JobError] = {}
         ready: list[TraceInput] = []
@@ -122,6 +130,15 @@ class Stage1Handler:
             stage1_row(t.trace_pk, self._detector.name, r, d["reason"])
             for t, r, d in zip(ready, results, decisions, strict=True)
         ]
+        judged: list[EvaluationRow] = []
+        if self._stage2 is not None and stage2_open:
+            judged = await self._stage2.run(
+                [
+                    (t.trace_pk, to_eval_input(t), d["reason"])
+                    for t, d in zip(ready, decisions, strict=True)
+                    if d["to_stage2"]
+                ]
+            )
         embeddings: list[EmbeddingRow] = []
         if self._embedder is not None:
             embeddings = await asyncio.to_thread(
@@ -131,6 +148,7 @@ class Stage1Handler:
         async def save(session: AsyncSession) -> None:
             now = utc_now()
             await insert_evaluations(session, rows, now)
+            await insert_evaluations(session, judged, now)
             await insert_embeddings(session, embeddings, now)
 
         return ProcessedBatch(errors=errors, save=save)

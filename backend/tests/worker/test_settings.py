@@ -56,3 +56,14 @@ def test_routing_policy_out_of_range_is_rejected(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         WorkerSettings()  # type: ignore[call-arg]
+
+
+def test_stage2_defaults() -> None:
+    s = WorkerSettings()  # type: ignore[call-arg]
+    assert (s.worker_llm_stage_enabled, s.llm_judge_model) == (True, "claude-sonnet-5-5")
+    assert (s.llm_judge_max_tokens, str(s.llm_budget_usd)) == (8192, "200")
+
+
+def test_blank_api_key_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    assert WorkerSettings().anthropic_api_key is None  # type: ignore[call-arg]
