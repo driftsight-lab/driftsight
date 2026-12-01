@@ -1,8 +1,12 @@
 name: CI
 
 on:
+  # base 브랜치를 가리지 않는다 — Stack PR(base가 작업 브랜치)도 머지 전에 검사한다
   pull_request:
-    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   pr-lint:
@@ -49,9 +53,13 @@ jobs:
           fetch-depth: 0
 
       - name: Secret scan (gitleaks)
+        # PR 커밋 범위만 검사한다 — 기본값(--all)은 다른 브랜치 커밋까지 읽어 오탐 예외가 브랜치마다 어긋난다
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.0/gitleaks_8.21.0_linux_x64.tar.gz | tar -xz
-          ./gitleaks detect --source . --redact -v
+          ./gitleaks detect --source . --config .gitleaks.toml --redact -v             --log-opts="${BASE_SHA}..${HEAD_SHA}"
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v3
