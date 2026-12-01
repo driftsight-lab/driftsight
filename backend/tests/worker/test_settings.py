@@ -29,3 +29,14 @@ def test_worker_id_fits_locked_by_column() -> None:
 def test_blank_embedding_revision_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EMBEDDING_REVISION", "")
     assert WorkerSettings().embedding_revision is None  # type: ignore[call-arg]
+
+
+def test_detector_defaults_to_fp32_until_int8_model_arrives() -> None:
+    s = WorkerSettings()  # type: ignore[call-arg]
+    assert (s.detector_format, s.detector_revision) == ("onnx-fp32", None)
+
+
+def test_unknown_detector_format_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DETECTOR_FORMAT", "pytorch")
+    with pytest.raises(ValidationError):
+        WorkerSettings()  # type: ignore[call-arg]

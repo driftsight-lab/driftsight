@@ -19,6 +19,7 @@ from typing import Protocol
 
 from src.interfaces.exceptions import DetectorInputError
 from src.shared.db import utc_now
+from src.worker.metrics import WorkerMetrics
 from src.worker.queue import ClaimedJob, JobError, SaveResults
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,8 @@ class Queue(Protocol):
 
     async def reclaim_stale(self, now: datetime, ttl: timedelta) -> int: ...
 
+    async def pending_count(self) -> int: ...
+
 
 def error_of(exc: BaseException) -> JobError:
     """예외를 작업 실패 사유로. 입력 검증 실패만 재시도하지 않는다."""
@@ -65,6 +68,7 @@ class WorkerLoop:
         batch_wait_seconds: float,
         poll_interval_seconds: float,
         stale_lock_seconds: float,
+        metrics: WorkerMetrics | None = None,
         clock: Callable[[], datetime] = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -75,6 +79,7 @@ class WorkerLoop:
         self._batch_wait = batch_wait_seconds
         self._poll = poll_interval_seconds
         self._stale_ttl = timedelta(seconds=stale_lock_seconds)
+        self._metrics = metrics or WorkerMetrics.create()
         self._clock = clock
         self._monotonic = monotonic
         self._sleep = sleep
@@ -100,6 +105,7 @@ class WorkerLoop:
             await self._queue.settle(jobs, dict(batch.errors), self._clock(), batch.save)
         except Exception as exc:
             logger.exception("eval batch failed (%d jobs)", len(jobs))
+            self._metrics.job_failed.add(len(jobs), {"reason": "inference"})
             await self._queue.fail(jobs, error_of(exc), self._clock())
 
     async def run_once(self) -> int:
@@ -107,6 +113,7 @@ class WorkerLoop:
         reclaimed = await self._queue.reclaim_stale(self._clock(), self._stale_ttl)
         if reclaimed:
             logger.warning("reclaimed %d stale eval jobs", reclaimed)
+        self._metrics.queue_depth.set(await self._queue.pending_count())
         jobs = await self.collect()
         if jobs:
             await self.handle(jobs)

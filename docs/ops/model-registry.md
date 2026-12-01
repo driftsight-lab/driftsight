@@ -92,7 +92,8 @@ hf repos tag create aisv-team17/halludetect-modernbert-base v0.1.0
 # .env에서 설정 (키 이름만 .env.example에, 값은 5장 표에서 확인)
 DETECTOR_REPO=KRLabsOrg/lettucedect-base-modernbert-en-v1  # SP2 기준
 DETECTOR_REVISION=<커밋 해시>   # 5장 표에서 확인 — main 금지
-DETECTOR_FORMAT=onnx-int8       # pytorch | onnx-fp32 | onnx-int8
+DETECTOR_FORMAT=onnx-fp32       # onnx-fp32 | onnx-int8 (INT8은 AI-MDL 변환 후)
+DETECTOR_ONNX_DIR=/app/models/lettucedetect-onnx   # 워커가 읽는 ONNX 폴더 (아래 2-1)
 EMBEDDING_REPO=sentence-transformers/all-MiniLM-L6-v2
 EMBEDDING_REVISION=<커밋 해시>  # 5장 표에서 확인
 HF_HOME=/models/hf-cache
@@ -111,6 +112,23 @@ path = snapshot_download(
     cache_dir=HF_HOME,
 )
 ```
+
+**2-1. LettuceDetect 기준선 — 로컬 ONNX 반입**
+
+`KRLabsOrg/lettucedect-base-modernbert-en-v1`은 HF에 PyTorch 가중치만 있다. 자체 모델이 팀 저장소에 ONNX로 올라가기 전까지는 `AI-MDL` 변환 절차로 만든 FP32 ONNX 폴더를 워커에 넣는다.
+
+```bash
+# 1) 고정 리비전을 ONNX로 내보낸다 (model/ 에서, AI-MDL 변환 스크립트와 같은 방식)
+#    model.onnx + config.json + 토크나이저 파일이 저장소 루트 models/lettucedetect-onnx/ 에 생긴다 (Git 제외)
+cd model && uv run python -m src.convert.check_lettucedetect_onnx     --config configs/models/lettucedetect.yaml     --test-file src/data/processed/ragtruth/test.jsonl     --onnx-dir ../models/lettucedetect-onnx --report ../models/lettucedetect-onnx-check.json
+
+# 2) 워커 모델 볼륨으로 복사한다 (DETECTOR_ONNX_DIR 기본값 위치)
+docker compose cp models/lettucedetect-onnx worker:/app/models/
+docker compose restart worker
+```
+
+- 워커는 기동 시 이 폴더를 적재한다. 폴더가 없거나 깨져 있으면 기동을 멈추고, 검사 작업은 `PENDING`으로 남는다(수집은 계속, policies.md > 6.2).
+- `evaluator_key`는 `lettucedetect-modernbert-base-{리비전 앞 7자}-{DETECTOR_FORMAT}`이다(아래 4번).
 
 **3. 캐시 볼륨**
 
