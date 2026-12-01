@@ -6,6 +6,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from src.rag.generate import (
+    UNPRICED,
     Completion,
     Generator,
     LlmCallError,
@@ -16,6 +17,7 @@ from src.rag.generate import (
     build_prompt,
 )
 from src.rag.retrieve import RetrievedChunk
+from src.sdk.cost import TableCostCalculator
 
 MODEL = ModelConfig(provider="anthropic", model="claude-haiku-4-5-20251001", max_tokens=64)
 COMPLETION = Completion("Paris.", 10, 2, "claude-haiku-4-5-20251001", ("end_turn",))
@@ -113,3 +115,35 @@ async def test_client_error_is_not_retried() -> None:
     with pytest.raises(LlmCallError):
         await Generator(client, MODEL, tracer_provider=TracerProvider()).generate("p")
     assert len(client.calls) == 1
+
+
+PRICING = TableCostCalculator(
+    "pricing-test",
+    {"batch_discount": 0.5, "models": {MODEL.model: {"input": 1, "output": 5, "cache_read": 0.1}}},
+)
+
+
+@pytest.mark.asyncio
+async def test_generate_prices_request_model_tokens(
+    otel: tuple[TracerProvider, InMemorySpanExporter],
+) -> None:
+    provider, memory = otel
+    generator = Generator(FakeClient(), MODEL, cost=PRICING, tracer_provider=provider)
+
+    result = await generator.generate("p")
+
+    # 입력 10 × $1/M + 출력 2 × $5/M
+    assert result.cost_usd == pytest.approx(0.00002, abs=1e-12)
+    assert generator.pricing_version == "pricing-test"
+    attrs = dict(memory.get_finished_spans()[0].attributes or {})
+    assert attrs["app.cost.usd"] == pytest.approx(0.00002, abs=1e-12)
+
+
+@pytest.mark.asyncio
+async def test_generate_without_pricing_is_unpriced() -> None:
+    generator = Generator(FakeClient(), MODEL, tracer_provider=TracerProvider())
+
+    result = await generator.generate("p")
+
+    assert result.cost_usd == 0.0
+    assert generator.pricing_version == UNPRICED

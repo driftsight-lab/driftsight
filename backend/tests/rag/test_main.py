@@ -16,7 +16,7 @@ from src.rag.retrieve import RetrievalConfig, Retriever, VectorIndex
 from src.shared.models.enums import VersionKind
 from src.shared.versioning import VersionContext, VersionRef
 from tests.rag.fakes import HashEmbedder
-from tests.rag.test_generate import FakeClient
+from tests.rag.test_generate import PRICING, FakeClient
 
 VERSIONS = VersionContext(
     prompt=VersionRef(11, VersionKind.PROMPT, "rag-qa-v1", "h1"),
@@ -34,6 +34,7 @@ def _runtime(provider: TracerProvider, client: FakeClient) -> RagRuntime:
         generator=Generator(
             client,
             ModelConfig("anthropic", "claude-haiku-4-5-20251001", 64),
+            cost=PRICING,
             tracer_provider=provider,
         ),
         template=PromptTemplate("rag-qa-v1", "{contexts}\n{question}"),
@@ -86,6 +87,9 @@ async def test_chat_emits_four_spans_with_versions(
     assert attrs["app.content.answer"] == "Paris."
     assert attrs["http.response.status_code"] == 200
     assert attrs["http.route"] == "/chat"
+    # 요청 단위 비용·단가표 버전 (telemetry.md > 3.2 rag.request)
+    assert attrs["app.cost.usd"] == pytest.approx(0.00002, abs=1e-12)
+    assert attrs["app.cost.pricing_version"] == "pricing-test"
 
 
 @pytest.mark.asyncio
@@ -116,3 +120,4 @@ async def test_llm_unavailable_is_503_without_answer(
     assert attrs["http.response.status_code"] == 503
     assert attrs["exception.type"] == "LlmUnavailableError"
     assert "app.content.answer" not in attrs
+    assert attrs["app.cost.usd"] == 0.0

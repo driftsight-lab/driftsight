@@ -692,7 +692,7 @@ class LLMClient(Protocol):
 | **초안** | `AI-SVC` |
 | **확정** | `AI-SVC` |
 | **상태** | 설계 |
-| **구현체** | `TableCostCalculator` (`configs/pricing.yaml` 기반) |
+| **구현체** | `TableCostCalculator` (`configs/pricing/` 단가표 기반 — 디렉터리 이름으로 `kind='pricing'` 버전이 된다) |
 | **소비자** | 계측 SDK, `src/worker/`, `src/agent/loop.py` |
 
 #### 메서드 목록
@@ -711,7 +711,7 @@ class LLMClient(Protocol):
 | `model` | `str` | Y | 모델 식별자 | 단가표에 존재해야 함 |
 | `usage` | `TokenUsage` | Y | 토큰 사용량 | 각 항목 0 이상 |
 | `batch_api` | `bool` | N | Batch API 할인 적용 여부 | 기본 `False` |
-| `cached_input_tokens` | `int` | N | 캐시 적중 입력 토큰 | 0 이상 |
+| `cached_input_tokens` | `int` | N | 캐시 적중 입력 토큰. `usage.input_tokens`에 **포함된** 캐시 읽기분으로, 캐시 읽기 단가를 적용한다 | 0 이상, `usage.input_tokens` 이하 |
 
 **반환값**
 
@@ -889,7 +889,7 @@ class JudgeParseError(PlatformError):
 
 # --- CostCalculator ---
 class PricingNotFoundError(PlatformError):
-    """단가표에 모델이 없음. configs/pricing.yaml 갱신이 필요하다."""
+    """단가표에 모델이 없음. configs/pricing/ 단가표 갱신이 필요하다."""
     retryable = False
 
 # --- Notifier ---

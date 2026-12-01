@@ -5,6 +5,8 @@
   503 EXTERNAL_API_UNAVAILABLE · 500 INTERNAL_ERROR). 내부 예외 메시지는 응답에 넣지 않는다
 - 기동 시 설정 파일을 버전으로 등록한다. DB가 없어도 서비스는 응답한다(버전 id·검색 문맥만 빠짐)
 - 코퍼스 검색은 `corpus_chunks`(pgvector). 적재는 `python -m src.rag.index_corpus`
+- 요청 비용은 단가표(`configs/pricing/`)로 계산한다. 생성 모델이 단가표에 없으면 기동을 멈춘다
+  (0으로 기록하면 비용 절감률이 부풀려진다 — ADR-025)
 """
 
 import logging
@@ -39,6 +41,7 @@ from src.rag.retrieve import (
 from src.sdk import attributes as A
 from src.sdk import semconv
 from src.sdk.attributes import content_attributes, sanitize, version_attributes
+from src.sdk.cost import TableCostCalculator
 from src.sdk.semconv import check_semconv_lock
 from src.sdk.tracer import setup_tracing
 from src.shared.config import BaseAppSettings
@@ -52,9 +55,8 @@ logger = logging.getLogger(__name__)
 PROMPT_SOURCE = "configs/prompts/rag-qa-v1.md"
 MODEL_SOURCE = "configs/models/rag-gen-v1.yaml"
 RETRIEVAL_SOURCE = "configs/retrieval/rag-retrieval-v1.yaml"
+PRICING_SOURCE = "configs/pricing/anthropic-v1.yaml"
 CHAT_ROUTE = "/chat"
-# 단가표 기반 비용 계산(후속 작업) 전까지 비용 0, 단가표 버전 없음
-UNPRICED = "unpriced"
 
 
 class RagSettings(BaseAppSettings):
@@ -145,6 +147,10 @@ async def build_runtime(settings: RagSettings) -> RagRuntime:
     )
     model_cfg = ModelConfig.from_config(by_source[MODEL_SOURCE].config)
     retrieval_cfg = RetrievalConfig.from_config(by_source[RETRIEVAL_SOURCE].config)
+    pricing = by_source[PRICING_SOURCE]
+    cost = TableCostCalculator(pricing.name, pricing.config)
+    # 생성 모델이 단가표에 없으면 PricingNotFoundError로 기동을 멈춘다
+    cost.calculate(model_cfg.model, {"input_tokens": 0, "output_tokens": 0})
 
     provider = setup_tracing(settings.otel_service_name, settings.otel_exporter_otlp_endpoint)
     if settings.anthropic_api_key is None:
@@ -163,7 +169,7 @@ async def build_runtime(settings: RagSettings) -> RagRuntime:
     )
     return RagRuntime(
         retriever=Retriever(index, provider.get_tracer("aisv.rag")),
-        generator=Generator(client, model_cfg, tracer_provider=provider),
+        generator=Generator(client, model_cfg, cost=cost, tracer_provider=provider),
         template=template,
         versions=versions,
         service_name=settings.otel_service_name,
@@ -214,8 +220,8 @@ def create_app(runtime: RagRuntime | None = None) -> FastAPI:
                         semconv.HTTP_REQUEST_METHOD: "POST",
                         semconv.HTTP_ROUTE: CHAT_ROUTE,
                         semconv.SERVICE_NAME: rt.service_name,
-                        A.COST_USD: 0.0,
-                        A.COST_PRICING_VERSION: UNPRICED,
+                        A.COST_USD: 0.0,  # 생성 성공 시 아래에서 실제 비용으로 덮어쓴다
+                        A.COST_PRICING_VERSION: rt.generator.pricing_version,
                         **_version_attrs(rt),  # type: ignore[dict-item]
                     }
                 )
@@ -226,7 +232,9 @@ def create_app(runtime: RagRuntime | None = None) -> FastAPI:
             try:
                 hits = await rt.retriever.retrieve(body.question)
                 prompt = build_prompt(rt.template, body.question, hits, rt.tracer)
-                answer = (await rt.generator.generate(prompt)).text
+                result = await rt.generator.generate(prompt)
+                answer = result.text
+                span.set_attribute(A.COST_USD, result.cost_usd)
             except LlmUnavailableError as exc:
                 status, error = 503, ("EXTERNAL_API_UNAVAILABLE", exc)
             except LlmCallError as exc:
