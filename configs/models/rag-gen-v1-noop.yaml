@@ -1,0 +1,5 @@
+# RAG 생성 모델 설정 (kind: model) — 소형 모델, 날짜 스냅샷 ID로 고정 (ADR-015)
+# 주입 디코이(D-NOOP)용: rag-gen-v1과 설정값이 같고 이 주석만 달라 내용 해시만 바뀐다
+provider: anthropic
+model: claude-haiku-4-5-20251001
+max_tokens: 512

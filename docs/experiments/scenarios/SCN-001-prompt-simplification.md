@@ -27,7 +27,7 @@
 
 | 판정 | 기준 |
 | --- | --- |
-| POSITIVE (1) | `prompt: qa-v1.2 → qa-v1.3-terse` 변경이 원인. 이 `version_change_id`를 지목하면 정답 |
+| POSITIVE (1) | `prompt: rag-qa-v1 → rag-qa-v1-terse` 변경이 원인. 이 `version_change_id`를 지목하면 정답 |
 | NEGATIVE (0) | 주입 전 30분 구간 |
 
 **경계 케이스**
@@ -48,6 +48,7 @@
 #### [서비스 파트] YAML ✅
 
 ```yaml
+# 원본: configs/scenarios/SCN-001-prompt-simplification.yaml (이 블록과 같은 내용)
 scenario_id: SCN-001
 title: "프롬프트 간결화 변경"
 change_type: PROMPT_CHANGE
@@ -57,10 +58,10 @@ label: 1
 injected: true
 
 baseline:
-  prompt: qa-v1.2
-  model: claude-small-gen
-  top_k: 5
-  chunk_size: 512
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
 
 traffic:
   question_set: msmarco_eval_v1
@@ -71,11 +72,11 @@ seed: 42
 
 events:
   - at_minute: 20
-    change: { chunk_size: 512 }      # 주석만 바꾼 동일 설정 재배포로 해시 변경
+    change: { model: rag-gen-v1-noop }   # 주석만 다른 같은 모델 설정 — 해시만 바뀐다
     is_decoy: true
     note: "디코이(D-NOOP). 정답 주입 직전에 무관한 변경을 섞어 규칙 기반 기준선을 무력화한다"
   - at_minute: 30
-    change: { prompt: qa-v1.3-terse }
+    change: { prompt: rag-qa-v1-terse }
     is_decoy: false
     note: "정답. 간결하게 답하라는 지시를 추가해 근거 인용이 빠지게 한다"
 
@@ -95,10 +96,11 @@ metadata:
 - 디코이 수: 1건 (`D-NOOP`)
 - 배치: 정답 주입 10분 전
 - 주의: 동일 내용 재적용은 해시가 같아 변경 이력이 남지 않는다(policies.md 3.3). **주석 한 줄을 추가해 해시만 바꾼 파일**을 별도 준비해야 한다.
+- 구현: `configs/models/rag-gen-v1-noop.yaml` — `rag-gen-v1`과 설정값이 같고 주석만 다르다. 생성 모델·토큰 상한이 그대로라 응답에 영향이 없다.
 
 #### [서비스 파트] 실행 주의 ✅
 
-- `qa-v1.3-terse` 프롬프트 파일이 `configs/prompts/`에 미리 커밋되어 있어야 한다.
+- `rag-qa-v1-terse` 프롬프트 파일이 `configs/prompts/`에 미리 커밋되어 있어야 한다.
 - SP2 시연에서는 `immediate: true`로 호출. **실험(`mode: experiment`)에서는 쓰지 않는다** — 탐지 지연 측정이 왜곡된다.
 
 ---

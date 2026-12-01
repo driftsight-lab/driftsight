@@ -75,6 +75,8 @@ EMBEDDING_REVISION=                        # 필수 — 커밋 해시 고정 (mo
 RAG_PORT=8000
 RAG_CORPUS_PATH=                           # 코퍼스 JSONL (model 파트 prepare_msmarco 출력 corpus.jsonl) — 적재 명령 입력
 CONFIGS_DIR=configs                        # 버전 관리 설정 디렉토리 (컨테이너 /app/configs)
+RAG_QUESTION_SET_PATH=                     # 주입 트래픽 질문 집합 JSONL (model 파트 prepare_msmarco 출력 questions_eval_v1.jsonl)
+RAG_INTERNAL_TOKEN=                        # 콘솔 → RAG 주입 회차 시작 토큰 (32자 이상 무작위). 비우면 주입 실행 비활성
 
 # 📥 Ingest API (backend/src/ingest/)
 
@@ -259,6 +261,8 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | `RAG_PORT` | `8000` | RAG 서비스가 바인딩할 포트. 외부 공개. |
 | `RAG_CORPUS_PATH` | *(비어 있음)* | 코퍼스 JSONL 경로. 코퍼스 적재 명령(`python -m src.rag.index_corpus`)이 읽어 `corpus_chunks`(pgvector)에 저장한다. 서비스 기동에는 필요 없다. |
 | `CONFIGS_DIR` | `configs` | 버전 관리 설정(`configs/`) 경로. 기동 시 버전 등록과 프롬프트·모델·검색 설정 로드에 쓴다. 워커는 채점 프롬프트(`prompts/judge-v1.md`)·단가표·생성 모델 설정을 읽는다. |
+| `RAG_QUESTION_SET_PATH` | *(비어 있음)* | 주입 트래픽 생성기가 읽는 질문 집합 JSONL(`question` 필드). 시나리오 `traffic.question_set`(`msmarco_eval_v1`)에 해당하는 파일이다. 없으면 주입 회차를 시작하지 않는다(503). |
+| `RAG_INTERNAL_TOKEN` | *(비어 있음)* | **비밀값.** 콘솔이 RAG의 내부 엔드포인트(`POST /internal/v1/injections/{runId}`)로 주입 회차를 시작할 때 보내는 공유 토큰(`X-Internal-Token`). RAG 포트가 외부에 열려 있어 토큰으로 막는다(ADR-026). 비우면 엔드포인트가 없는 것과 같다(404). RAG와 콘솔에 같은 값을 넣는다. |
 | `GIT_COMMIT` | *(빌드 시 주입)* | 배포 커밋 SHA(40자리). CD가 이미지 빌드 인자로 넣고, 버전 등록 시 `versions`·`version_changes.git_commit`에 기록한다. `.env`에 넣지 않는다. |
 
 ---

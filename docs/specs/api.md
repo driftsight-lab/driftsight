@@ -849,6 +849,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | Method | URL | 설명 |
 | --- | --- | --- |
 | POST | `/chat` | 질문 1건에 대해 검색 → 프롬프트 조립 → 생성 |
+| POST | `/internal/v1/injections/{runId}` | 주입 회차 실행 시작 (콘솔 전용, 12.3) |
 
 ### 12.2 질의
 
@@ -877,6 +878,31 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 - 오류 본문에는 코드만 담고 내부 예외 메시지는 넣지 않는다(policies.md 6.3).
 - DB·Collector 장애는 응답을 막지 않는다. 버전 등록이나 코퍼스 검색이 불가하면 버전 id 없이, 문맥 없이 응답한다(policies.md 6.2).
+
+### 12.3 주입 회차 실행 시작 (내부)
+
+| 항목 | 값 |
+| --- | --- |
+| **Method / URI** | `POST /internal/v1/injections/{runId}` |
+| **인증** | `X-Internal-Token` 헤더 = `RAG_INTERNAL_TOKEN`. 변수가 비어 있으면 엔드포인트를 열지 않는다(404) |
+| **호출자** | 콘솔 `POST /api/v1/injections`(9.2)만 호출한다 |
+| **대응 테이블** | `injection_runs`, `injection_events`, `versions`, `version_changes` |
+| **담당** | `AI-SVC` |
+
+- 콘솔이 `RUNNING` 회차 행과 예정 이벤트 행을 먼저 만들고 이 엔드포인트를 호출한다. 런타임 설정 교체 대상이 RAG 프로세스 메모리라서 실행은 RAG 안에서 한다(ADR-026).
+- 요청 바디 없음. 응답 `202 { "runId", "status": "RUNNING" }` — 회차는 백그라운드로 진행된다.
+- 실행 중에는 트래픽 생성기가 시드 순서대로 질문을 보내고(`app.injection.run_id` 부착), 예정 시각마다 설정을 교체해 `version_changes(source=injection)`와 `injection_events.applied_at`을 한 트랜잭션에 기록한다. 끝나면 배포 설정으로 되돌린다.
+- RAG가 회차 도중 종료되면 다음 기동 때 남은 `RUNNING` 회차를 `ABORTED`로 닫는다.
+
+**오류**
+
+| 상황 | HTTP | `error` |
+| --- | --- | --- |
+| `RAG_INTERNAL_TOKEN` 미설정 | 404 | `NOT_FOUND` |
+| 토큰 누락·불일치 | 401 | `UNAUTHORIZED` |
+| 회차가 없거나 `RUNNING`이 아님 | 404 | `INJECTION_RUN_NOT_FOUND` |
+| 이 RAG에서 다른 회차가 실행 중 | 409 | `INJECTION_ALREADY_RUNNING` |
+| 버전 미등록(DB 장애로 기동)·질문 집합 파일 없음 | 503 | `INJECTION_UNAVAILABLE` |
 
 ---
 
