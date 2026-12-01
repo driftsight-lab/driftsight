@@ -99,7 +99,7 @@ WORKER_STALE_LOCK_SECONDS=300              # 검사 작업 점유 만료(초) �
 # 📉 Drift Monitor (backend/src/drift/)
 
 DRIFT_WINDOW_MINUTES=5                     # 판정 창 크기 (분)
-DRIFT_THRESHOLD_RATIO=0.3                  # 창 내 이상 비율 임계값 (0.3 = 30% 초과 시 경보)
+DRIFT_THRESHOLD_RATIO=0.3                  # fixed_threshold 악화 폭 임계값 (baseline 대비 품질 점수 0.3 초과 하락 또는 환각 비율 0.3 초과 상승 시 저하)
 DRIFT_INCIDENT_COOLDOWN_MINUTES=15        # 동일 유형 인시던트 중복 방지 쿨다운
 DRIFT_NOTIFY_COOLDOWN_MINUTES=30          # 동일 dedup_key 알림 재발송 억제 쿨다운
 DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다리는 정착 지연(초)
@@ -321,7 +321,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `DRIFT_WINDOW_MINUTES` | `5` | 드리프트 판정 시간 창(분). 이 기간 내 데이터를 집계해 이상 비율 계산. |
-| `DRIFT_THRESHOLD_RATIO` | `0.3` | 창 내 이상 비율이 이 값을 초과하면 드리프트로 판정. 0.3 = 30% 이상 시 경보. |
+| `DRIFT_THRESHOLD_RATIO` | `0.3` | `fixed_threshold` 판정기의 악화 폭 임계값(0~1). baseline(최근 정상 창 12개) 평균 대비 `quality_score`가 이 값보다 크게 떨어지거나 `hallucination_rate`가 이 값보다 크게 오르면 저하로 판정한다. 값이 `quality_windows.detector_config`에 함께 기록된다. 다른 판정기에는 쓰이지 않는다. |
 | `DRIFT_INCIDENT_COOLDOWN_MINUTES` | `15` | 동일 유형 인시던트 중복 생성 방지 쿨다운(분). |
 | `DRIFT_NOTIFY_COOLDOWN_MINUTES` | `30` | 동일 `dedup_key` 알림 재발송 억제 쿨다운(분) (정책 TTL 표). |
 | `DRIFT_SETTLE_SECONDS` | `30` | 창이 닫힌 뒤 판정까지 기다리는 시간(초). 창 종료 직전 요청의 1단계 검사가 끝나기를 기다린다. 창 길이보다 짧아야 한다. 1단계 처리량이 낮아 검사가 밀리면 늘린다 (정책 3.4 판정 시점). |

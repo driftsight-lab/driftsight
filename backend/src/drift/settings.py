@@ -36,6 +36,8 @@ class DriftSettings(BaseAppSettings):
     drift_incident_detector: str = "fixed_threshold:quality_score"
     # 창 종료 후 검사 완료를 기다리는 정착 지연 (policies.md > 3.4 판정 시점)
     drift_settle_seconds: int = Field(default=30, ge=0)
+    # fixed_threshold 판정기의 악화 폭 임계값 (baseline 대비 품질 점수 하락·환각 비율 상승)
+    drift_threshold_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
     otel_exporter_otlp_endpoint: str | None = None  # 없으면 메트릭을 내보내지 않는다
     otel_service_name: str = "drift"
 
