@@ -24,3 +24,8 @@ def test_batch_size_above_detector_limit_is_rejected(monkeypatch: pytest.MonkeyP
 
 def test_worker_id_fits_locked_by_column() -> None:
     assert 0 < len(default_worker_id()) <= 100
+
+
+def test_blank_embedding_revision_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EMBEDDING_REVISION", "")
+    assert WorkerSettings().embedding_revision is None  # type: ignore[call-arg]
