@@ -102,6 +102,9 @@ DRIFT_WINDOW_MINUTES=5                     # 판정 창 크기 (분)
 DRIFT_THRESHOLD_RATIO=0.3                  # 창 내 이상 비율 임계값 (0.3 = 30% 초과 시 경보)
 DRIFT_INCIDENT_COOLDOWN_MINUTES=15        # 동일 유형 인시던트 중복 방지 쿨다운
 DRIFT_NOTIFY_COOLDOWN_MINUTES=30          # 동일 dedup_key 알림 재발송 억제 쿨다운
+DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다리는 정착 지연(초)
+DRIFT_DETECTORS=fixed_threshold:quality_score,fixed_threshold:hallucination_rate   # 판정할 판정기:지표 쌍
+DRIFT_INCIDENT_DETECTOR=fixed_threshold:quality_score   # 인시던트를 만드는 1쌍 (DRIFT_DETECTORS 중 하나)
 
 # 🕵️ Agent (backend/src/agent/)
 
@@ -321,6 +324,9 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `DRIFT_THRESHOLD_RATIO` | `0.3` | 창 내 이상 비율이 이 값을 초과하면 드리프트로 판정. 0.3 = 30% 이상 시 경보. |
 | `DRIFT_INCIDENT_COOLDOWN_MINUTES` | `15` | 동일 유형 인시던트 중복 생성 방지 쿨다운(분). |
 | `DRIFT_NOTIFY_COOLDOWN_MINUTES` | `30` | 동일 `dedup_key` 알림 재발송 억제 쿨다운(분) (정책 TTL 표). |
+| `DRIFT_SETTLE_SECONDS` | `30` | 창이 닫힌 뒤 판정까지 기다리는 시간(초). 창 종료 직전 요청의 1단계 검사가 끝나기를 기다린다. 창 길이보다 짧아야 한다. 1단계 처리량이 낮아 검사가 밀리면 늘린다 (정책 3.4 판정 시점). |
+| `DRIFT_DETECTORS` | `fixed_threshold:quality_score,fixed_threshold:hallucination_rate` | 판정할 `판정기:지표` 쌍 목록(쉼표 구분). 쌍마다 `quality_windows`에 1행씩 기록한다. 판정기는 `fixed_threshold`·`ks_test`·`embedding_distance`, 지표는 `quality_score`·`hallucination_rate`·`embedding_distance`. 구현체가 등록되지 않은 판정기를 넣으면 기동이 멈춘다. |
+| `DRIFT_INCIDENT_DETECTOR` | `fixed_threshold:quality_score` | 인시던트를 만드는 1쌍. `DRIFT_DETECTORS`에 있어야 한다. 나머지 쌍은 기록만 한다 (정책 3.4). |
 
 **설정 판단 기준:**
 
