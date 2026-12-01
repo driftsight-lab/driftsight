@@ -464,15 +464,17 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 ### 4.2 버전 목록 조회
 
-- `GET /api/v1/versions` — `kind`(필수). 
-- 응답: 페이징, 원소 `{ versionId, kind, name, contentHash, gitCommit, createdAt, config }`. 
-- `config`는 2KB로 잘라 반환하고 `configTruncated`를 함께 준다.
+- `GET /api/v1/versions` — `kind`(필수), `page`/`size`. 최신 생성순(`createdAt desc`).
+- 응답: 페이징, 원소 `{ versionId, kind, name, contentHash, gitCommit, createdAt, config, configTruncated }`. 
+- `config`는 2KB로 잘라 반환하고 `configTruncated`를 함께 준다. JSON 직렬화 결과가 2,048바이트 이하면 `config`는 객체 그대로이고 `configTruncated: false`다. 넘으면 직렬화 문자열의 앞 2,048바이트를 문자열로 주고 `configTruncated: true`다.
 
 ### 4.3 변경 이력 조회
 
 - `GET /api/v1/version-changes` — `from`, `to`(필수), `kind`, `source`(선택). 
 - 에이전트의 `list_version_changes` 도구와 **같은 데이터**를 노출한다.
 - 응답 원소: `{ changeId, kind, source, fromVersion: {id, name}, toVersion: {id, name}, gitCommit, actor, changedAt }`
+- 응답은 페이징 없는 배열이고 최신순(`changedAt desc`)이다. MCP 도구와 같은 순서다. 기간은 최대 90일이다.
+- `fromVersion`은 첫 등록이면 `null`이다.
 
 ### 4.4 버전 비교
 
@@ -488,6 +490,18 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 **응답 바디**: `{ a, b }` 각각 `{ versionName, sampleCount, meanScore, stdScore, scoreHistogram[], hallucinationRate, avgCostUsd, p95LatencyMs }`, `significance: { testName, pValue, isSignificant, note }`
 
 **프론트 계약**: 표본 수를 숫자로 반드시 표시한다. `isSignificant: false`일 때 차이를 강조색으로 칠하지 않는다.
+
+**에러**: `INVALID_REQUEST` 400 (`kind`가 `prompt`·`model`·`retrieval`이 아님) / `INVALID_TIME_RANGE` 400 / `VERSION_NOT_FOUND` 404 (버전이 없거나 `kind`가 다름)
+
+**비고**
+
+- 트레이스에 연결되는 버전은 `prompt`·`model`·`retrieval` 3종뿐이므로 `kind`는 이 셋만 받는다.
+- 모집단은 해당 버전이 연결되고 **버전 3종이 모두 연결된** 트레이스 중 1단계 결과가 있는 것이다(policies.md 3.1). `from`·`to`를 주면 `traces.started_at`의 `[from, to)`로 좁힌다(최대 90일).
+- 점수는 2.2와 같은 품질 점수(단계별 최신 평가, stage 2 우선)다. `stdScore`는 표본 표준편차이고 표본이 2건 미만이면 `null`이다.
+- `scoreHistogram[]`은 0.1 간격 10칸의 건수다. 마지막 칸은 1.0을 포함한다.
+- `avgCostUsd`는 요청 1건당 생성 비용 + 검사 비용의 평균이다.
+- `significance`는 운영 트래픽처럼 질문이 겹치지 않는 독립 표본을 전제로 품질 점수에 Mann–Whitney U 양측 검정(α=0.05)을 쓴다(experiments/protocol.md 참고절). `testName`은 `mann_whitney_u`다.
+- 두 버전 중 하나라도 표본이 **30건 미만**이면 `pValue: null`, `isSignificant: false`, `note`에 "표본 부족으로 유의성 판단 불가"를 준다. 30건은 드리프트 판정의 최소 표본(policies.md 3.4)과 같은 값이다.
 
 ---
 
