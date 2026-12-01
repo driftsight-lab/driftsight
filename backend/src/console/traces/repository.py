@@ -24,6 +24,7 @@ SORT_COLUMNS = {"startedAt": "started_at", "costUsd": "cost_usd", "latencyMs": "
 class TraceFilter:
     window: TimeRange
     prompt_version_id: int | None = None
+    model_version_id: int | None = None
     retrieval_version_id: int | None = None
     min_score: float | None = None
     max_score: float | None = None
@@ -63,6 +64,8 @@ WITH t AS (
     WHERE started_at >= :start AND started_at < :end
       AND (CAST(:prompt_version_id AS BIGINT) IS NULL
            OR prompt_version_id = CAST(:prompt_version_id AS BIGINT))
+      AND (CAST(:model_version_id AS BIGINT) IS NULL
+           OR model_version_id = CAST(:model_version_id AS BIGINT))
       AND (CAST(:retrieval_version_id AS BIGINT) IS NULL
            OR retrieval_version_id = CAST(:retrieval_version_id AS BIGINT))
       AND (CAST(:keyword AS TEXT) IS NULL
@@ -115,19 +118,21 @@ async def list_traces(
     size: int,
     sort_field: str,
     descending: bool,
+    preview_chars: int = PREVIEW_CHARS,
 ) -> tuple[list[TraceListRow], int]:
     sql = _LIST.format(order=SORT_COLUMNS[sort_field], direction="DESC" if descending else "ASC")
     params: dict[str, Any] = {
         "start": f.window.start,
         "end": f.window.end,
         "prompt_version_id": f.prompt_version_id,
+        "model_version_id": f.model_version_id,
         "retrieval_version_id": f.retrieval_version_id,
         "keyword": escape_like(f.keyword) if f.keyword else None,
         "min_score": f.min_score,
         "max_score": f.max_score,
         "routed_reason": f.routed_reason,
         "label": f.label,
-        "preview": PREVIEW_CHARS,
+        "preview": preview_chars,
         "limit": size,
         "offset": page * size,
     }
