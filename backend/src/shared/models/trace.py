@@ -59,8 +59,10 @@ class Trace(Base):
     retrieval_version_id: Mapped[int | None] = mapped_column(
         ForeignKey("versions.id", ondelete="RESTRICT")
     )
-    # injection_runs(실험 도메인)는 후속 리비전에서 생성한다. FK는 그때 추가한다.
-    injection_run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    injection_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("injection_runs.id", ondelete="RESTRICT", name="fk_traces_injection_run_id"),
+    )
     status: Mapped[str] = mapped_column(String(20))
     error_message: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)

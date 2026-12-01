@@ -81,3 +81,69 @@ def test_corpus_chunks_table_and_hnsw_index() -> None:
     assert "updated_at" not in table.c
     assert index.dialect_options["postgresql"]["using"] == "hnsw"
     assert index.dialect_options["postgresql"]["ops"] == {"embedding": "vector_cosine_ops"}
+
+
+OPS_TABLES = {
+    "quality_windows",
+    "incidents",
+    "agent_steps",
+    "notifications",
+    "injection_runs",
+    "injection_events",
+    "users",
+    "sessions",
+}
+
+
+def test_ops_tables_registered() -> None:
+    # erd.md > 5.4~5.6 — 감시·실험·계정 도메인 8개 테이블
+    assert set(Base.metadata.tables) >= OPS_TABLES
+
+
+def test_ops_unique_constraints_match_erd() -> None:
+    assert "uq_quality_windows" in _constraint_names("quality_windows", UniqueConstraint)
+    assert "uq_agent_steps_order" in _constraint_names("agent_steps", UniqueConstraint)
+    assert "uq_notifications_incident_channel" in _constraint_names(
+        "notifications", UniqueConstraint
+    )
+    assert "uq_injection_events_version_change" in _constraint_names(
+        "injection_events", UniqueConstraint
+    )
+    assert "uq_users_username" in _constraint_names("users", UniqueConstraint)
+    assert "uq_sessions_token_hash" in _constraint_names("sessions", UniqueConstraint)
+
+
+def test_open_incident_partial_unique_index() -> None:
+    # erd.md > 7 감시·분석 1 — 같은 지표·판정기로 열린 인시던트는 하나뿐
+    index = next(
+        i for i in Base.metadata.tables["incidents"].indexes if i.name == "uq_incidents_open_metric"
+    )
+
+    assert index.unique
+    assert [c.name for c in index.columns] == ["metric", "detector_name"]
+    assert str(index.dialect_options["postgresql"]["where"]) == (
+        "status IN ('OPEN','INVESTIGATING')"
+    )
+
+
+def test_ops_code_value_checks_present() -> None:
+    assert "ck_quality_windows_detector" in _constraint_names("quality_windows", CheckConstraint)
+    assert "ck_incidents_status" in _constraint_names("incidents", CheckConstraint)
+    assert "ck_agent_steps_tool" in _constraint_names("agent_steps", CheckConstraint)
+    assert "ck_notifications_status" in _constraint_names("notifications", CheckConstraint)
+    assert "ck_injection_runs_mode" in _constraint_names("injection_runs", CheckConstraint)
+
+
+def test_ops_immutable_tables_have_no_updated_at() -> None:
+    for name in ("quality_windows", "agent_steps", "injection_events", "sessions"):
+        assert "updated_at" not in Base.metadata.tables[name].c
+    for name in ("incidents", "notifications", "injection_runs", "users"):
+        assert "updated_at" in Base.metadata.tables[name].c
+
+
+def test_trace_injection_run_foreign_key() -> None:
+    column = Base.metadata.tables["traces"].c["injection_run_id"]
+    (fk,) = column.foreign_keys
+
+    assert fk.target_fullname == "injection_runs.id"
+    assert fk.ondelete == "RESTRICT"
