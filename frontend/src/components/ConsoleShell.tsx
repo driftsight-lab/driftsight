@@ -56,7 +56,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         </Link>
         {me.data && (
           <div className="flex items-center gap-4 text-sm">
-            <span className="text-slate-300">{me.data.displayName}</span>
+            <span className="text-slate-300">{me.data.displayName ?? me.data.username}</span>
             <button
               type="button"
               onClick={logout}

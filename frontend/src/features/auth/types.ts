@@ -2,7 +2,7 @@
 export interface Operator {
   userId: string;
   username: string;
-  displayName: string;
+  displayName: string | null;
   expiresAt: string;
 }
 
