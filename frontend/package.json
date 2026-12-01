@@ -1,5 +1,5 @@
 {
-  "name": "aisv-console",
+  "name": "driftsight-console",
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev",

@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 
 import { LoginForm } from '@/features/auth/LoginForm';
 
-export const metadata = { title: '로그인 | AISV 관측 플랫폼' };
+export const metadata = { title: '로그인 | DriftSight 관측 플랫폼' };
 
 export default function LoginPage() {
   return (
