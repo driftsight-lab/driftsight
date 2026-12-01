@@ -48,7 +48,7 @@ ANTHROPIC_API_KEY=                         # 필수 — console.anthropic.com
 
 # 생성(소형) / 채점·에이전트(중형) 등급 분리 (ADR-015)
 LLM_GEN_MODEL=claude-haiku-4-5-20251001   # RAG 응답 생성용 (스냅샷 ID로 고정)
-LLM_JUDGE_MODEL=claude-sonnet-4-5         # 2단계 채점 + 원인 분석 에이전트용
+LLM_JUDGE_MODEL=claude-sonnet-5-5         # 2단계 채점 + 원인 분석 에이전트용
 
 LLM_TIMEOUT_SECONDS=30                    # RAG 생성 타임아웃
 LLM_JUDGE_TIMEOUT_SECONDS=60             # 채점·에이전트 타임아웃 (정책 상한 60s)
@@ -194,7 +194,7 @@ openssl rand -hex 16
 | --- | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | *(비어 있음)* | **필수** | RAG 응답 생성·2단계 채점·에이전트 전 기능에 사용. |
 | `LLM_GEN_MODEL` | `claude-haiku-4-5-20251001` | — | RAG 응답 생성용 **소형** 모델 (ADR-015). 날짜 붙은 스냅샷 ID로 고정해 모델 변경을 버전 이력으로만 일으킨다 (ADR-005). |
-| `LLM_JUDGE_MODEL` | `claude-sonnet-4-5` | — | 2단계 채점 + 원인 분석 에이전트용 **중형** 모델 (ADR-015). |
+| `LLM_JUDGE_MODEL` | `claude-sonnet-5-5` | — | 2단계 채점 + 원인 분석 에이전트용 **중형** 모델 (ADR-015). 단가표(`configs/pricing/`)에 있어야 기동한다. `claude-sonnet-4-5`는 지원 종료로 교체했다. |
 | `LLM_TIMEOUT_SECONDS` | `30` | — | RAG 생성 API 호출 타임아웃(초). |
 | `LLM_JUDGE_TIMEOUT_SECONDS` | `60` | — | 채점·에이전트 API 호출 타임아웃(초). 정책 상한값. |
 | `LLM_BUDGET_USD` | `200` | — | LLM 총 지출 한도(달러). 초과 시 2단계 채점 중단·1단계 유지 (정책 8장). |
