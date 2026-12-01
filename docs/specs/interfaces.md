@@ -1,6 +1,6 @@
 # 인터페이스 계약
 
-> **최종 수정**: 2026-10-31
+> **최종 수정**: 2026-12-01
 > 
 
 ---
@@ -212,7 +212,7 @@ class NotificationChannel(str, Enum):
 | **확정** | `AI-MDL` |
 | **상태** | 확정 |
 | **구현체** | `LettuceDetectDetector`(기준선·임시) / `OnnxTokenClassifierDetector`(자체 학습 모델) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -270,7 +270,7 @@ class Detector(Protocol):
         라우팅 규칙 score >= τ 와 방향이 일치해야 한다(erd.md 1장 점수 방향 원칙).
 
         Args:
-            inputs: 검사 대상 1~64건. 각 항목의 answer는 빈 문자열이 아니어야 한다.
+            inputs: 검사 대상 1~16건. 각 항목의 answer는 빈 문자열이 아니어야 한다.
 
         Returns:
             입력과 같은 길이·순서의 결과 목록. 의심 구간이 없으면 spans는 빈 리스트.
@@ -299,7 +299,7 @@ class Detector(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `ClaudeJudge`(기본) / `CrossProviderJudge`(교차 검증용) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -383,7 +383,7 @@ class Judge(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `ThresholdSampleRouter` |
-| **소비자** | `src/eval/worker.py`, 라우팅 정책 실험 스크립트 |
+| **소비자** | `src/worker/`, 라우팅 정책 실험 스크립트 |
 
 #### 메서드 목록
 
@@ -538,7 +538,7 @@ class DriftDetector(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `SentenceTransformerEmbedder` (all-MiniLM-L6-v2, 384차원) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -609,7 +609,7 @@ class Embedder(Protocol):
 | **확정** | `AI-SVC` |
 | **상태** | 설계 |
 | **구현체** | `ClaudeClient`(기본) / `CrossProviderClient`(교차 검증용) |
-| **소비자** | `src/rag/generator.py`, `src/eval/judge.py`, `src/agent/loop.py` |
+| **소비자** | `src/rag/generate.py`, `src/worker/`, `src/agent/loop.py` |
 
 #### 메서드 목록
 
@@ -693,7 +693,7 @@ class LLMClient(Protocol):
 | **확정** | `AI-SVC` |
 | **상태** | 설계 |
 | **구현체** | `TableCostCalculator` (`configs/pricing.yaml` 기반) |
-| **소비자** | 계측 SDK, `src/eval/judge.py`, `src/agent/loop.py` |
+| **소비자** | 계측 SDK, `src/worker/`, `src/agent/loop.py` |
 
 #### 메서드 목록
 
@@ -984,7 +984,7 @@ class NotificationPermanentError(PlatformError):
 | `Detector` | `StubDetector` — 고정 점수·빈 구간 반환 | 모델 학습 전 파이프라인 완성 |
 | `Judge` | `StubJudge` — 고정 점수·이유 반환 | LLM 호출 없이 워커 테스트 |
 | `DriftDetector` | `AlwaysDriftDetector` / `NeverDriftDetector` | 인시던트 생성·알림 경로 테스트 |
-| `Embedder` | `ZeroEmbedder` — 0 벡터 반환 | 임베딩 없이 통합 테스트 |
+| `Embedder` | `ZeroEmbedder` — 모든 입력에 같은 단위 벡터(첫 성분 1.0) 반환. 0 벡터는 7.4 정규화 불변식을 깨므로 쓰지 않는다 | 임베딩 없이 통합 테스트 |
 | `LLMClient` | `RecordedLLMClient` — 녹화된 응답 재생 | 비용 없이 에이전트 루프 테스트 |
 | `Notifier` | `NullNotifier` / `CapturingNotifier` | 발송 없이 호출 여부 검증 |
 
