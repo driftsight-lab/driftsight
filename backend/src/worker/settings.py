@@ -4,7 +4,7 @@ import os
 import socket
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from src.shared.config import BaseAppSettings
 
@@ -14,6 +14,15 @@ class WorkerSettings(BaseAppSettings):
     worker_batch_size: int = Field(default=16, ge=1, le=16)
     worker_poll_interval_seconds: float = Field(default=2, gt=0)
     worker_concurrency: int = Field(default=4, ge=1)
+    # model-registry.md > 4 · 5 — 리비전은 커밋 해시로 고정
+    embedding_repo: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_revision: str | None = None
+
+    @field_validator("embedding_revision", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        """`.env.example`의 빈 값(`EMBEDDING_REVISION=`)은 미설정으로 본다."""
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 def default_worker_id() -> str:
