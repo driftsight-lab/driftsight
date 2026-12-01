@@ -27,8 +27,8 @@
 ### 1.2 수동 배포 (긴급 또는 CD 실패 시)
 
 ```bash
-ssh -i ~/.ssh/aisv_team17 root@<VULTR_SERVER_IP>
-cd /opt/aisv-team17
+ssh -i ~/.ssh/driftsight_lab root@<VULTR_SERVER_IP>
+cd /opt/driftsight
 
 # GHCR 로그인
 echo "${GHCR_TOKEN}" | docker login ghcr.io -u <GITHUB_USERNAME> --password-stdin
@@ -62,8 +62,8 @@ docker compose logs -f --tail=50
 ### 2.1 이전 이미지로 롤백
 
 ```bash
-ssh -i ~/.ssh/aisv_team17 root@<VULTR_SERVER_IP>
-cd /opt/aisv-team17
+ssh -i ~/.ssh/driftsight_lab root@<VULTR_SERVER_IP>
+cd /opt/driftsight
 
 # SHA 태그로 이전 버전 지정
 # 이전 SHA는 GitHub Actions 실행 이력 또는 GHCR 태그 목록에서 확인
@@ -140,25 +140,25 @@ docker compose logs postgres
 docker compose restart postgres
 
 # 연결 직접 테스트
-docker compose exec postgres psql -U aisv aisv -c "\l"
+docker compose exec postgres psql -U driftsight driftsight -c "\l"
 ```
 
 **커넥션 풀 고갈 시:**
 
 ```bash
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT count(*), state
   FROM pg_stat_activity
-  WHERE datname = 'aisv'
+  WHERE datname = 'driftsight'
   GROUP BY state;
 "
 
 # 유휴 연결 강제 종료
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT pg_terminate_backend(pid)
   FROM pg_stat_activity
   WHERE state = 'idle'
-    AND datname = 'aisv'
+    AND datname = 'driftsight'
     AND pid <> pg_backend_pid();
 "
 ```
@@ -191,7 +191,7 @@ swapon --show
 
 ```bash
 # 적체 상태 확인 (eval_jobs는 PostgreSQL SKIP LOCKED 기반 큐, ADR-004)
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT status, COUNT(*), MIN(created_at), MAX(created_at)
   FROM eval_jobs
   GROUP BY status
@@ -209,7 +209,7 @@ docker compose restart worker
 
 ```bash
 # 5분 이상 RUNNING 상태인 작업 확인 (policies.md §2.1: stale lock TTL 5분)
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT id, trace_pk, locked_at, locked_by, attempts
   FROM eval_jobs
   WHERE status = 'RUNNING'
@@ -217,7 +217,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 "
 
 # 수동으로 PENDING 복귀
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   UPDATE eval_jobs
   SET status = 'PENDING',
       locked_at = NULL,
@@ -232,7 +232,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 **FAILED 작업 강제 재처리:**
 
 ```bash
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   UPDATE eval_jobs
   SET status = 'PENDING',
       attempts = 0,
@@ -295,7 +295,7 @@ docker compose logs otel-collector | grep "otlphttp/ingest"
 docker compose logs ingest | tail -30
 
 # 최근 1분간 수집된 traces 수 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT COUNT(*) FROM traces
   WHERE created_at > NOW() - INTERVAL '1 minute';
 "
@@ -312,7 +312,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 curl http://localhost:8000/health
 
 # 최근 traces 수신 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT COUNT(*), MAX(started_at)
   FROM traces
   WHERE started_at > NOW() - INTERVAL '5 minutes';
@@ -326,7 +326,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 docker compose logs worker | grep -E "processing|completed|error" | tail -20
 
 # 처리 통계 (최근 1시간)
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT status, COUNT(*), AVG(EXTRACT(EPOCH FROM (updated_at - created_at))) AS avg_sec
   FROM eval_jobs
   WHERE created_at > NOW() - INTERVAL '1 hour'
@@ -334,7 +334,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 "
 
 # 2단 구조 라우팅 분포 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT routed_reason, stage, COUNT(*)
   FROM evaluations
   WHERE created_at > NOW() - INTERVAL '1 hour'
@@ -350,7 +350,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 docker compose logs otel-collector | grep -E "received|exported|error" | tail -20
 
 # traces·spans 저장 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT
     (SELECT COUNT(*) FROM traces WHERE created_at > NOW() - INTERVAL '5 minutes') AS traces_5m,
     (SELECT COUNT(*) FROM spans  WHERE created_at > NOW() - INTERVAL '5 minutes') AS spans_5m;
@@ -361,7 +361,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 
 ```bash
 # 최근 quality_windows 집계 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT metric, window_start, mean_score, is_drift, detector_name
   FROM quality_windows
   ORDER BY window_start DESC
@@ -369,7 +369,7 @@ docker compose exec postgres psql -U aisv aisv -c "
 "
 
 # 미해결 인시던트 확인
-docker compose exec postgres psql -U aisv aisv -c "
+docker compose exec postgres psql -U driftsight driftsight -c "
   SELECT id, metric, detected_at, status
   FROM incidents
   WHERE status IN ('OPEN', 'INVESTIGATING')
@@ -418,10 +418,10 @@ docker compose exec postgres psql -U aisv aisv -c "
 
 ```bash
 # 서버에서 실행
-docker compose exec postgres pg_dump -U aisv aisv > backup_$(date +%Y%m%d).sql
+docker compose exec postgres pg_dump -U driftsight driftsight > backup_$(date +%Y%m%d).sql
 
 # 로컬로 복사 (로컬 Git Bash에서 실행)
-scp -i ~/.ssh/aisv_team17 root@<SERVER_IP>:/opt/aisv-team17/backup_*.sql ./
+scp -i ~/.ssh/driftsight_lab root@<SERVER_IP>:/opt/driftsight/backup_*.sql ./
 ```
 
 - [ ]  백업 파일 로컬 보관 확인

@@ -42,19 +42,19 @@ ssh -V
 
 ```bash
 # 팀용 SSH 키쌍 생성 (macOS·Linux·Windows Git Bash 동일)
-ssh-keygen -t ed25519 -C "aisv-team17" -f ~/.ssh/aisv_team17
+ssh-keygen -t ed25519 -C "driftsight-lab" -f ~/.ssh/driftsight_lab
 
 # 공개키 출력 — Vultr에 등록할 내용
-cat ~/.ssh/aisv_team17.pub
+cat ~/.ssh/driftsight_lab.pub
 ```
 
-> **Windows 키 파일 경로**: `C:\Users\<사용자명>\.ssh\aisv_team17`
-Git Bash에서는 `~/.ssh/aisv_team17`로 동일하게 접근 가능하다.
+> **Windows 키 파일 경로**: `C:\Users\<사용자명>\.ssh\driftsight_lab`
+Git Bash에서는 `~/.ssh/driftsight_lab`로 동일하게 접근 가능하다.
 > 
 
-생성된 **공개키(`aisv_team17.pub`)** 를 Vultr에 등록한다 (아래 3.2 참고).
+생성된 **공개키(`driftsight_lab.pub`)** 를 Vultr에 등록한다 (아래 3.2 참고).
 
-**비밀키(`aisv_team17`)는 절대 공유하지 않는다.** GitHub Secret(`VULTR_SSH_KEY`)에만 넣는다.
+**비밀키(`driftsight_lab`)는 절대 공유하지 않는다.** GitHub Secret(`VULTR_SSH_KEY`)에만 넣는다.
 
 ---
 
@@ -90,7 +90,7 @@ Git Bash에서는 `~/.ssh/aisv_team17`로 동일하게 접근 가능하다.
     - ☑ **Enable IPv6** (선택)
     - ☑ **Enable Backups** — 월 $4.80, 활성화 권장
 7. **SSH Keys**: 아래 3.2에서 등록한 키 선택
-8. **Server Hostname**: `aisv-team17-prod`
+8. **Server Hostname**: `driftsight-prod`
 9. **Deploy Now** 클릭
 
 생성 완료까지 약 60~90초 소요. **퍼블릭 IP**를 팀 채널 고정 메시지에 기록한다.
@@ -99,23 +99,23 @@ Git Bash에서는 `~/.ssh/aisv_team17`로 동일하게 접근 가능하다.
 ### 3.2 SSH 키 Vultr 등록
 
 1. **Account → SSH Keys → Add SSH Key**
-2. 이름: `aisv-team17`
-3. 공개키 내용 붙여넣기 (`cat ~/.ssh/aisv_team17.pub` 출력값)
+2. 이름: `driftsight-lab`
+3. 공개키 내용 붙여넣기 (`cat ~/.ssh/driftsight_lab.pub` 출력값)
 4. **Add SSH Key** 저장
 
 ### 3.3 접속 확인
 
 ```bash
 # macOS · Linux · Windows Git Bash 동일
-ssh -i ~/.ssh/aisv_team17 root@<SERVER_IP>
+ssh -i ~/.ssh/driftsight_lab root@<SERVER_IP>
 ```
 
-> **Windows 최초 접속 시** `~/.ssh/aisv_team17` 파일 권한 오류가 날 수 있다.
+> **Windows 최초 접속 시** `~/.ssh/driftsight_lab` 파일 권한 오류가 날 수 있다.
 Git Bash에서 아래 명령으로 권한을 수정한다.
 > 
 > 
 > ```bash
-> chmod 600 ~/.ssh/aisv_team17
+> chmod 600 ~/.ssh/driftsight_lab
 > ```
 > 
 
@@ -129,7 +129,7 @@ Git Bash에서 아래 명령으로 권한을 수정한다.
 ### 4.1 방화벽 그룹 생성
 
 1. **Network → Firewall → Add Firewall Group**
-2. 이름: `aisv-team17-fw`
+2. 이름: `driftsight-fw`
 
 ### 4.2 인바운드 규칙
 
@@ -150,7 +150,7 @@ Git Bash에서 아래 명령으로 권한을 수정한다.
 
 ### 4.3 방화벽 서버 연결
 
-**Servers** → 생성한 서버 → **Firewall** → `aisv-team17-fw` 선택 → **Update Firewall Group**
+**Servers** → 생성한 서버 → **Firewall** → `driftsight-fw` 선택 → **Update Firewall Group**
 
 ---
 
@@ -197,8 +197,8 @@ docker compose version
 ### 5.4 작업 디렉토리 생성
 
 ```bash
-mkdir -p /opt/aisv-team17
-cd /opt/aisv-team17
+mkdir -p /opt/driftsight
+cd /opt/driftsight
 ```
 
 ### 5.5 환경 변수 파일 생성
@@ -233,7 +233,7 @@ free -h
 ### 6.1 이미지 빌드 및 최초 배포
 
 ```bash
-cd /opt/aisv-team17
+cd /opt/driftsight
 
 # 저장소 clone (최초 1회)
 git clone git clone https://github.com/driftsight-lab/driftsight.git .
@@ -267,7 +267,7 @@ docker compose exec console alembic upgrade head
 ```bash
 # 워커 컨테이너에서 모델 Pull (최초 1회 또는 모델 업데이트 시)
 # SP2: LettuceDetect 기준선 모델 사용 (ADR-027)
-# SP3: 자체 학습 모델로 교체 예정 (aisv-team17/halludetect-onnx)
+# SP3: 자체 학습 모델로 교체 예정 (driftsight-lab/halludetect-onnx)
 docker compose exec worker python -c "
 from huggingface_hub import snapshot_download
 snapshot_download(
@@ -298,7 +298,7 @@ docker compose logs -f ingest
 **수동 롤백이 필요할 때:**
 
 ```bash
-cd /opt/aisv-team17
+cd /opt/driftsight
 
 # 실행 중인 서비스 확인
 docker compose ps
@@ -359,10 +359,10 @@ docker volume prune -f          # 미사용 볼륨 삭제 (주의: 데이터 손
 
 ```bash
 # PostgreSQL 백업 (서버에서 실행)
-docker compose exec postgres pg_dump -U aisv aisv > backup_$(date +%Y%m%d).sql
+docker compose exec postgres pg_dump -U driftsight driftsight > backup_$(date +%Y%m%d).sql
 
 # 백업 파일 로컬로 복사 (로컬 Git Bash에서 실행)
-scp -i ~/.ssh/aisv_team17 root@<SERVER_IP>:/opt/aisv-team17/backup_*.sql ./
+scp -i ~/.ssh/driftsight_lab root@<SERVER_IP>:/opt/driftsight/backup_*.sql ./
 ```
 
 > **Windows Git Bash**: `$(date +%Y%m%d)` 문법이 동작하지 않을 수 있다. 서버(Ubuntu)에서 직접 실행하므로 문제없다. scp는 Git Bash에서 동일하게 동작한다.
@@ -381,7 +381,7 @@ scp -i ~/.ssh/aisv_team17 root@<SERVER_IP>:/opt/aisv-team17/backup_*.sql ./
 DB 복원이 필요하면:
 
 ```bash
-docker compose exec -T postgres psql -U aisv aisv < backup_20261102.sql
+docker compose exec -T postgres psql -U driftsight driftsight < backup_20261102.sql
 ```
 
 ---

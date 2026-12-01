@@ -19,23 +19,23 @@ chmod 600 .env   # 소유자만 읽기·쓰기 (ADR-021)
 
 ```bash
 # ===================================================
-# AISV Team17 — .env.example
+# DriftSight-Lab — .env.example
 # cp .env.example .env  →  vim .env 에서 값 채우기
 # 절대 커밋 금지. 실제 비밀값은 GitHub Secrets에서 관리.
 # ===================================================
 
 # 🐳 Docker / Compose
 
-COMPOSE_PROJECT_NAME=aisv
+COMPOSE_PROJECT_NAME=driftsight
 # COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml  # 로컬 override 시 주석 해제
 
 # 🐘 PostgreSQL
 
 POSTGRES_HOST_PORT=5433
-POSTGRES_USER=aisv
+POSTGRES_USER=driftsight
 POSTGRES_PASSWORD=                         # 필수 — openssl rand -hex 16
-POSTGRES_DB=aisv
-DATABASE_URL=postgresql+asyncpg://aisv:<PASSWORD>@postgres:5432/aisv
+POSTGRES_DB=driftsight
+DATABASE_URL=postgresql+asyncpg://driftsight:<PASSWORD>@postgres:5432/driftsight
 
 # 🔭 OpenTelemetry Collector
 
@@ -111,7 +111,7 @@ AGENT_URL=http://agent:8004                # 원인 분석 에이전트 내부 �
 # 🕵️ Agent (backend/src/agent/)
 
 AGENT_PORT=8004
-AGENT_DB_DSN=postgresql+asyncpg://aisv_ro:<PASSWORD>@postgres:5432/aisv  # 읽기 전용 계정 필수
+AGENT_DB_DSN=postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight  # 읽기 전용 계정 필수
 AGENT_MAX_CALLS=12                         # 도구 호출 상한 — 초과 시 규칙 기반 결과로 대체
 AGENT_MAX_TOKENS=60000                     # 토큰 소비 상한
 
@@ -156,7 +156,7 @@ IMAGE_TAG=latest                           # GHCR 이미지 태그 (운영에서
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `COMPOSE_PROJECT_NAME` | `aisv` | 컨테이너·볼륨 이름에 붙는 prefix. 변경 불필요. |
+| `COMPOSE_PROJECT_NAME` | `driftsight` | 컨테이너·볼륨 이름에 붙는 prefix. 변경 불필요. |
 
 ```bash
 # 로컬 개발 시 override 파일을 자동 로드하려면 주석 해제
@@ -173,10 +173,10 @@ IMAGE_TAG=latest                           # GHCR 이미지 태그 (운영에서
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `POSTGRES_HOST_PORT` | `5433` | — | 로컬 PC에서 접속할 포트 (컨테이너 내부는 5432 고정) |
-| `POSTGRES_USER` | `aisv` | — | DB 사용자명. 변경 불필요. |
+| `POSTGRES_USER` | `driftsight` | — | DB 사용자명. 변경 불필요. |
 | `POSTGRES_PASSWORD` | *(비어 있음)* | **필수** | DB 비밀번호. 비워 두면 Compose 시작 거절. |
-| `POSTGRES_DB` | `aisv` | — | DB 이름. 변경 불필요. |
-| `DATABASE_URL` | `postgresql+asyncpg://aisv:<PASSWORD>@postgres:5432/aisv` | **필수** | `<PASSWORD>` 자리를 `POSTGRES_PASSWORD` 값으로 교체. |
+| `POSTGRES_DB` | `driftsight` | — | DB 이름. 변경 불필요. |
+| `DATABASE_URL` | `postgresql+asyncpg://driftsight:<PASSWORD>@postgres:5432/driftsight` | **필수** | `<PASSWORD>` 자리를 `POSTGRES_PASSWORD` 값으로 교체. |
 
 **비밀번호 생성 예시:**
 
@@ -350,14 +350,14 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `AGENT_PORT` | `8004` | — | 원인 분석 에이전트 API 포트. |
-| `AGENT_DB_DSN` | `postgresql+asyncpg://aisv_ro:<PASSWORD>@postgres:5432/aisv` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
+| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
 | `AGENT_MAX_CALLS` | `12` | — | 도구 호출 상한. 초과 시 규칙 기반 결과(`agent_fallback=true`)로 대체 (정책 3.5). |
 | `AGENT_MAX_TOKENS` | `60000` | — | 토큰 소비 상한. 초과 시 동일하게 폴백. |
 
 에이전트는 채점과 같은 `LLM_JUDGE_MODEL`(중형, ADR-015)·`ANTHROPIC_API_KEY`·`LLM_BUDGET_USD`를 쓰고, 시스템 프롬프트는 `CONFIGS_DIR`의 `agent/rca-v1.md`, 단가는 `pricing/`에서 읽는다. `ANTHROPIC_API_KEY`가 비어 있으면 LLM 없이 규칙 기반 결과만 돌려준다. 에이전트 비용은 지출 한도 합계에 들어간다(정책 3.8).
 
 > Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007). 조사 결과·도구 호출 기록 저장은 Drift Monitor가 한다(api.md 13).
-`aisv_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
+`driftsight_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
 > 
 
 ---
