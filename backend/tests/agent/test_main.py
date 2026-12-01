@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[3]
 def settings(**kwargs: Any) -> AgentSettings:
     base: dict[str, Any] = {
         "database_url": "postgresql+asyncpg://u:p@localhost/db",
-        "agent_db_dsn": "postgresql+asyncpg://aisv_ro:p@localhost/db",
+        "agent_db_dsn": "postgresql+asyncpg://driftsight_ro:p@localhost/db",
         "configs_dir": REPO / "configs",
     }
     return AgentSettings(**{**base, **kwargs})
