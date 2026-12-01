@@ -123,6 +123,7 @@ CONSOLE_ADMIN_USERNAME=admin                # 시드 계정 아이디 — 영문
 CONSOLE_ADMIN_DISPLAY_NAME=                # 선택 — 화면 표시 이름
 CONSOLE_ADMIN_PASSWORD=                    # 필수 — 12자 이상 권장
 RAG_INTERNAL_URL=http://rag:8000           # 주입 회차 시작 시 콘솔이 호출할 RAG 주소 (RAG_INTERNAL_TOKEN은 RAG 절과 같은 값)
+EXPERIMENT_RESULTS_DIR=docs/experiments/results   # 실험 지표 결과 파일 디렉터리 (컨테이너 /app/experiment-results)
 
 # 🌐 Frontend (Next.js)
 
@@ -373,6 +374,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `RAG_INTERNAL_URL` | `http://rag:8000` | — | 콘솔이 주입 회차를 시작할 때 호출하는 RAG 주소(api.md 12.3). |
 | `RAG_INTERNAL_TOKEN` | *(비어 있음)* | — | RAG 절과 같은 값. 콘솔에 없으면 주입 실행 API가 `503 INJECTION_UNAVAILABLE`을 돌려준다. 시나리오 목록·회차 조회는 그대로 동작한다. |
 | `CONFIGS_DIR` | `configs` | — | 콘솔은 `configs/scenarios/`의 시나리오 파일과 검증용 프롬프트·모델 목록을 읽는다. |
+| `EXPERIMENT_RESULTS_DIR` | `docs/experiments/results` | — | 실험 지표 API(api.md 8.2)가 읽는 결과 파일 디렉터리. 채점자 신뢰도는 `B/{YYYYMMDD}-judge-reliability-{실험명}-s{seed}/metrics.json`을 읽는다. compose는 읽기 전용으로 마운트한다. |
 
 **시드 계정 생성·비활성화** (회원가입 없음, policies.md 1.1):
 

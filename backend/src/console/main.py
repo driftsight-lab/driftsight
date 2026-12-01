@@ -9,6 +9,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.console.auth.router import router as auth_router
 from src.console.auth.service import AuthService
 from src.console.errors import install_error_handlers
+from src.console.experiments.router import router as experiments_router
 from src.console.incidents.router import router as incidents_router
 from src.console.injections.rag_client import RagRunStarter
 from src.console.injections.router import router as injections_router
@@ -52,6 +54,7 @@ def create_app(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     auth_service: AuthService | None = None,
     injection: InjectionDeps | None = None,
+    experiment_results_dir: Path | None = None,
 ) -> FastAPI:
     """테스트는 세션 팩토리와 `AuthService`(키·TTL·시계)를 주입한다.
 
@@ -68,6 +71,8 @@ def create_app(
             )
         if app.state.injection is None:
             app.state.injection = _injection_deps(get_console_settings())
+        if app.state.experiment_results_dir is None:
+            app.state.experiment_results_dir = get_console_settings().experiment_results_dir
         yield
 
     app = FastAPI(
@@ -76,6 +81,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.auth_service = auth_service
     app.state.injection = injection
+    app.state.experiment_results_dir = experiment_results_dir
     app.state.login_lockout = LoginLockout(LOGIN_MAX_FAILURES, LOGIN_LOCK_SECONDS)
     app.state.query_limiter = SlidingWindowLimiter(
         QUERY_LIMIT_PER_MINUTE, QUERY_LIMIT_WINDOW_SECONDS
@@ -102,6 +108,7 @@ def create_app(
     app.include_router(versions_router)
     app.include_router(injections_router)
     app.include_router(incidents_router)
+    app.include_router(experiments_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:

@@ -639,9 +639,21 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 ### 8.2 채점자 신뢰도 조회
 
 - `GET /api/v1/experiments/judge-reliability` — `judgeKey`(선택), `runId`(선택).
-- 응답: `{ judgeKey, sampleCount, agreementRate, agreementRateWithTies, cohensKappa, humanAgreementRate, positionBias: {swapConsistency}, lengthBias: {longerWinRate}, confusionMatrix, disagreements[] }`
+- 응답: `{ runId, judgeKey, sampleCount, agreementRate, agreementRateWithTies, cohensKappa, humanAgreementRate, positionBias: {swapConsistency}, lengthBias: {longerWinRate}, confusionMatrix, disagreements[] }`
+  - `confusionMatrix`: `{ labels: ["A","B","tie"], rows: "human", cols: "judge", matrix: number[][] }` — `matrix[사람 판정][채점자 판정]` 건수.
+  - `disagreements[]` 원소: `{ questionId, modelA, modelB, turn, human, judge, judgeSwapped, reason }` — `judgeSwapped`는 두 답변 순서를 바꿔 다시 채점한 판정.
+  - 비율 필드는 계산할 수 없으면 `null`이다.
 - **프론트 계약**: `agreementRate`를 단독으로 크게 띄우지 않는다. `humanAgreementRate`와 나란히 표시해야 수치의 의미가 산다.
-- 데이터가 없으면 404가 아니라 `sampleCount: 0`으로 반환하고 화면은 "실험 전" 상태를 표시한다.
+- 데이터가 없으면 404가 아니라 `sampleCount: 0`으로 반환하고 화면은 "실험 전" 상태를 표시한다. 이때 `runId`와 지표는 `null`, `disagreements`는 `[]`다.
+
+**저장 위치 (결과 JSON 파일)**
+
+- 실험 지표는 DB 테이블이 아니라 실험 결과 파일(`metrics.json`)에 있고, API가 파일을 읽는다. 실험 스크립트 출력이 이미 이 응답 형식이라 변환 단계를 두지 않는다.
+- 결과 디렉터리는 `docs/experiments/results/`(콘솔 설정 `EXPERIMENT_RESULTS_DIR`)이고, 구조는 `protocol.md` > 0.3 저장 경로를 따른다.
+- 채점자 신뢰도 회차는 `B/{YYYYMMDD}-judge-reliability-{실험명}-s{seed}/metrics.json`이다. 디렉터리 이름이 `runId`다.
+- `runId`가 없으면 `runId` 내림차순(날짜 최신)으로 첫 회차를 고르고, `judgeKey`가 있으면 그 키의 회차 중에서 고른다.
+- `runId`는 위 이름 형식만 받는다. 형식이 다르거나 없는 회차는 결과 없음(`sampleCount: 0`)과 같다.
+- 응답에 필요한 필드가 없는 파일은 건너뛰고 서버 로그에 남긴다. 파일의 그 밖의 필드(`details` 등)는 응답에 싣지 않는다.
 
 ---
 
@@ -1066,7 +1078,7 @@ stateDiagram-v2
 
 ## 미결정 사항
 
-- [ ]  실험 지표(8장) 저장 위치 — 결과 JSON 파일을 API가 읽을지, 전용 테이블을 만들지 (담당 `BOTH`, 기한 SP2 10주차)
+- [x]  실험 지표(8장) 저장 위치 — 결정: 결과 JSON 파일을 API가 읽는다(8.2 저장 위치). `detector-benchmark` 응답 형식은 아직 정하지 않았다
 - [x]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 결정: 수집 단계 상한으로 잘린 값을 저장·반환하고 `truncated`로 표시. 오프셋은 저장된 `answer` 기준(3.3 본문 잘림과 1MB 제한)
 - [x]  `keyword` 검색 구현 방식 — 결정: ILIKE 부분 일치(3.2 비고). 느려지면 전문 검색 인덱스 검토
 - [ ]  Console API 응답 형식 최종 합의 — 특히 4.4(A/B 비교)와 6.2(시뮬레이션)는 AI-MDL 확정 필요 (담당 `BOTH`, **기한 2026-10-28**)
