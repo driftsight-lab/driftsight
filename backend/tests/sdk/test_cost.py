@@ -9,6 +9,8 @@ import yaml
 from src.interfaces.exceptions import PricingNotFoundError
 from src.interfaces.protocols import CostCalculator
 from src.sdk.cost import TableCostCalculator
+from src.shared.models.enums import VersionKind
+from src.shared.versioning import load_snapshot
 
 REPO = Path(__file__).resolve().parents[3]
 TABLE = {
@@ -104,3 +106,10 @@ def test_repo_pricing_table_covers_generation_model() -> None:
     calc = TableCostCalculator("anthropic-v1", table)
 
     assert calc.calculate(gen["model"], _usage(1000, 200)) > 0
+
+
+def test_repo_pricing_table_is_versioned_as_pricing() -> None:
+    snap = load_snapshot(REPO / "configs/pricing/anthropic-v1.yaml", root=REPO)
+
+    assert snap.kind == VersionKind.PRICING
+    assert snap.name == "anthropic-v1"

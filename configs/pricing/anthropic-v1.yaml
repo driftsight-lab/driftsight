@@ -1,0 +1,16 @@
+# 단가표 (kind: pricing) — 모델별 토큰 단가, USD / 1M tokens (ADR-025, policies.md > 3.8)
+# 출처: Anthropic Claude API 공식 가격표 (조회 2026-12-01)
+# - cache_read: 캐시 적중 입력 토큰 단가 (기본 입력 단가의 0.1배)
+# - batch_discount: Message Batches API 적용 시 곱하는 비율 (50% 할인)
+# 단가가 바뀌면 이 파일을 고치지 말고 새 파일(anthropic-v2.yaml)을 추가한다. 과거 비용은 소급하지 않는다.
+batch_discount: 0.5
+models:
+  # RAG 생성 모델 (configs/models/rag-gen-v1.yaml, 소형 — ADR-015)
+  claude-haiku-4-5-20251001:
+    input: 1.00
+    output: 5.00
+    cache_read: 0.10
+  claude-haiku-4-5:
+    input: 1.00
+    output: 5.00
+    cache_read: 0.10
