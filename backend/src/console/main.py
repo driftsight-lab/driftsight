@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.console.auth.router import router as auth_router
 from src.console.auth.service import AuthService
 from src.console.errors import install_error_handlers
+from src.console.incidents.router import router as incidents_router
 from src.console.injections.rag_client import RagRunStarter
 from src.console.injections.router import router as injections_router
 from src.console.injections.service import InjectionDeps
@@ -100,6 +101,7 @@ def create_app(
     app.include_router(traces_router)
     app.include_router(versions_router)
     app.include_router(injections_router)
+    app.include_router(incidents_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:

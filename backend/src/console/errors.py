@@ -27,6 +27,8 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "TRACE_NOT_FOUND": (404, "트레이스를 찾을 수 없습니다."),
     "VERSION_NOT_FOUND": (404, "버전을 찾을 수 없습니다."),
     "INJECTION_RUN_NOT_FOUND": (404, "주입 실험 회차를 찾을 수 없습니다."),
+    "INCIDENT_NOT_FOUND": (404, "인시던트를 찾을 수 없습니다."),
+    "INCIDENT_ALREADY_CLOSED": (409, "이미 종료된 인시던트입니다."),
     "INJECTION_ALREADY_RUNNING": (409, "이미 실행 중인 주입 실험이 있습니다."),
     "UNPROCESSABLE": (422, "처리할 수 없는 요청입니다."),
     "SCENARIO_NOT_FOUND": (422, "시나리오 정의 파일이 없습니다."),
