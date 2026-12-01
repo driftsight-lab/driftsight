@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.console.auth.router import router as auth_router
 from src.console.auth.service import AuthService
 from src.console.errors import install_error_handlers
+from src.console.metrics.router import router as metrics_router
 from src.console.ratelimit import LoginLockout, SlidingWindowLimiter
 from src.console.settings import (
     LOGIN_LOCK_SECONDS,
@@ -79,6 +80,7 @@ def create_app(
 
     app.state.factory = factory
     app.include_router(auth_router)
+    app.include_router(metrics_router)
 
     @app.get("/health")
     async def health() -> JSONResponse:
