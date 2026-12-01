@@ -3,6 +3,7 @@
 - 생성은 소형 모델, 타임아웃 30초 (policies.md > 2.1 LLM 호출 타임아웃)
 - 재시도: 429·5xx·타임아웃·연결 오류만 2회(1s → 3s), 4xx는 즉시 실패 (policies.md > 6.1)
 - `temperature`는 보내지 않는다: anthropic 2.x API는 받지 않는다
+- 비용은 요청 모델 기준 단가표(`CostCalculator`)로 계산한다 (ADR-025). 단가표가 없으면 0·`unpriced`
 """
 
 import asyncio
@@ -14,12 +15,16 @@ from typing import Any, Protocol
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 
+from src.interfaces.protocols import CostCalculator
+from src.interfaces.types import TokenUsage
 from src.rag.retrieve import RetrievedChunk
 from src.sdk import attributes as A
 from src.sdk.attributes import sanitize
 from src.sdk.decorator import LlmResult, trace_llm
 
 GENERATION_RETRY_DELAYS_SECONDS: tuple[float, ...] = (1.0, 3.0)
+# 단가표 없이 띄운 경우(테스트·로컬)의 단가표 버전 표시
+UNPRICED = "unpriced"
 
 
 class LlmUnavailableError(RuntimeError):
@@ -140,11 +145,13 @@ class Generator:
         client: LlmClient,
         model_config: ModelConfig,
         *,
+        cost: CostCalculator | None = None,
         tracer_provider: trace.TracerProvider | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.client = client
         self.model_config = model_config
+        self._cost = cost
         self._sleep = sleep
         self._call = trace_llm(provider=model_config.provider, tracer_provider=tracer_provider)(
             self._complete_with_retry
@@ -167,8 +174,19 @@ class Generator:
             output_tokens=c.output_tokens,
             response_model=c.response_model,
             finish_reasons=c.finish_reasons,
+            cost_usd=self._price(model, c.input_tokens, c.output_tokens),
             retry_count=retries,
         )
+
+    @property
+    def pricing_version(self) -> str:
+        return self._cost.pricing_version if self._cost else UNPRICED
+
+    def _price(self, model: str, input_tokens: int, output_tokens: int) -> float:
+        if self._cost is None:
+            return 0.0
+        usage: TokenUsage = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+        return self._cost.calculate(model, usage)
 
     async def generate(self, prompt: str) -> LlmResult:
         cfg = self.model_config
