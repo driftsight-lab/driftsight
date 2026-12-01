@@ -519,8 +519,10 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 ### 5.2 인시던트 목록 조회
 
-- `GET /api/v1/incidents` — `from`, `to`, `status`(다중 가능), `metric`. 
-- 응답 원소: `{ incidentId, metric, detectorName, status, detectedAt, estimatedStartAt, top1Summary, agentFallback }`.
+- `GET /api/v1/incidents` — `from`, `to`(필수, `detected_at` 기준 `[from, to)`), `status`(다중 가능 — `status=OPEN&status=INVESTIGATING`), `metric`, `page`·`size`. 정렬은 `detectedAt` 최신순 고정.
+- 응답: 0.1 페이지 형식. 원소 `{ incidentId, metric, detectorName, status, detectedAt, estimatedStartAt, resolvedAt, top1Summary, agentFallback }`.
+- `top1Summary`는 `agent_result.candidates[0].label`, 조사 전이거나 후보가 없으면 `null`.
+- **오탐 횟수**(정책 4)는 `status=DISMISSED`로 거른 `totalElements`다.
 
 ### 5.3 인시던트 상세 조회
 
@@ -543,17 +545,23 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `causeCandidates[].rank` / `.changeId` / `.label` / `.confidence` / `.evidence` / `.evidenceTraceIds[]` | 원인 후보 | — | — |
 | `investigation[].stepNo` / `.toolName` / `.toolArgs` / `.resultSummary` / `.usage` | 조사 과정 | — | — |
 | `notifications[]` | 알림 이력 `{channel, status, sentAt}` | array | Y |
+| `agentSummary` / `fallbackReason` | `agent_result.summary`·`.fallback_reason`. 조사 전이면 `null` | string | Y |
 
 **에러**: `UNAUTHORIZED` 401 / `INCIDENT_NOT_FOUND` 404
+
+- `timeline[]`·`changes[]` 구간은 `[estimated_start_at − 2시간, (resolved_at 또는 현재) + 30분)`이다. `timeline[]`은 인시던트의 지표·판정기 창(창 길이 `DRIFT_WINDOW_MINUTES`), `value`는 2.3 `points[].value`와 같다.
+- `causeCandidates[]`는 `rank` 순, `confidence`는 규칙 기반 결과면 `null`이다.
+- `investigation[]`은 `agent_steps`의 `step_no` 순이다. `resultSummary`는 도구 결과 객체(실패 시 `null`), `errorMessage`는 실패 사유, `usage`는 `{inputTokens, outputTokens}`다.
 
 **비고**: 조사 과정을 그대로 노출하는 것이 이 화면의 목적이다. 에이전트 결론을 사람이 검증하는 설계의 핵심이다(ADR-007). `causeCandidates`는 `incidents.agent_result.candidates`(erd.md `incidents` 비고)를 그대로 옮긴다.
 
 ### 5.4 인시던트 상태 변경
 
 - `PATCH /api/v1/incidents/{incidentId}`
-- 요청: `{ status: "DISMISSED", note: string? }`. 
-- 에러: `INCIDENT_ALREADY_CLOSED` 409.
-- `UPDATE … WHERE status IN ('OPEN','INVESTIGATING')` 조건부 갱신으로 처리한다. 
+- 요청: `{ status: "DISMISSED", note: string? }`. `status`는 `DISMISSED`만 받는다(그 외 400). `note`(최대 500자)는 저장 컬럼이 없어 서버 로그에만 남긴다.
+- 응답: `{ incidentId, status, resolvedAt }` (`resolvedAt` = 처리 시각).
+- 에러: `INCIDENT_NOT_FOUND` 404 / `INCIDENT_ALREADY_CLOSED` 409.
+- `UPDATE … WHERE status IN ('OPEN','INVESTIGATING')` 조건부 갱신으로 처리한다. 조사 중에 오탐 처리되면 조사 결과는 저장하지 않고 알림도 보내지 않는다(정책 3.5·3.6). 
 - `RESOLVED`로의 수동 전이는 제공하지 않는다.
 
 ---
