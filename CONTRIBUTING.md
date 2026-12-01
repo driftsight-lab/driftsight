@@ -418,7 +418,6 @@ gh pr create --draft --base develop --web  # 브라우저에서 템플릿이 채
    | `quality-check` | 위 5개 잡이 모두 성공했는지 확인하는 종합 잡 — **필수** |
 
    - base 브랜치와 관계없이 모든 PR에서 돈다(Stack PR 포함).
-   - Docker 이미지 빌드(`image.yml`의 `image-build`)는 Dockerfile·의존성 파일이 바뀐 PR에서만 돌고, 병합을 막지 않는다.
 2. 프롬프트·모델·검색 로직을 바꿨다면 `eval` 라벨을 붙여 평가 결과를 받는다.
 3. 준비되면 `Ready for review` (`gh pr ready`)
 
