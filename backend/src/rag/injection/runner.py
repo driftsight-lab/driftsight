@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from opentelemetry import context as otel_context
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -112,7 +113,13 @@ class InjectionRunner:
             async def ask(q: str) -> object:
                 from src.rag.main import answer_question
 
-                return await answer_question(self.rt, q, injection_run_id=run_key)
+                # 요청마다 새 트레이스로 시작한다 — 회차 태스크가 이어받은 컨텍스트에 스팬이 있으면
+                # 모든 rag.request가 한 트레이스에 묶여 Ingest가 ROOT_SPAN_MISSING으로 거부한다
+                token = otel_context.attach(otel_context.Context())
+                try:
+                    return await answer_question(self.rt, q, injection_run_id=run_key)
+                finally:
+                    otel_context.detach(token)
 
             traffic = asyncio.create_task(
                 run_traffic(ask, order, rps, stop=stop, clock=self._clock, sleep=self._sleep)

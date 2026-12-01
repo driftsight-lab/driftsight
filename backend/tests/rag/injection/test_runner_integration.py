@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 from alembic.config import Config
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy import select, text
 
 from alembic import command
@@ -179,6 +181,26 @@ async def test_failed_injection_aborts_run(questions: Path) -> None:
     assert status == InjectionStatus.ABORTED and db_status == "ABORTED"
     assert events[0].applied_at is not None and events[1].applied_at is None
     assert changes[-1].actor == "SCN-001:restore" and rt.template.name == "rag-qa-v1"
+    await get_engine().dispose()
+
+
+async def test_traffic_requests_are_separate_root_traces(questions: Path) -> None:
+    rt, run_id = await _setup([(0, {"model": "rag-gen-v1-noop"}, True)], FakeClient())
+    memory = InMemorySpanExporter()
+    traced = fake_runtime(rt.versions, memory=memory)
+    runner = _runner(traced, questions)
+    outer = TracerProvider().get_tracer("t")
+
+    # 회차 시작 요청의 컨텍스트에 스팬이 있어도 트래픽 요청은 각자 루트 트레이스여야 한다
+    with outer.start_as_current_span("outer"):
+        await runner.start(run_id)
+    assert runner.task is not None
+    await runner.task
+
+    roots = [s for s in memory.get_finished_spans() if s.name == "rag.request"]
+    assert len(roots) == 3
+    assert all(s.parent is None for s in roots)
+    assert len({s.context.trace_id for s in roots}) == 3
     await get_engine().dispose()
 
 
