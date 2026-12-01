@@ -33,6 +33,7 @@ _ERRORS: dict[str, tuple[int, str]] = {
     "UNPROCESSABLE": (422, "처리할 수 없는 요청입니다."),
     "SCENARIO_NOT_FOUND": (422, "시나리오 정의 파일이 없습니다."),
     "INVALID_ROUTING_POLICY": (422, "임계값과 표본 비율은 0.0~1.0 사이여야 합니다."),
+    "INVALID_NOTIFICATION_SETTINGS": (422, "알림 채널·임계값·쿨다운 값을 확인해 주세요."),
     "LOGIN_ATTEMPTS_EXCEEDED": (429, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     "RATE_LIMITED": (429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     "INTERNAL_ERROR": (500, "서버 오류가 발생했습니다."),

@@ -6,7 +6,9 @@
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -60,6 +62,37 @@ async def current_version_id(session: AsyncSession, kind: str, source_path: str)
         .limit(1)
     )
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+@dataclass(frozen=True)
+class LatestChange:
+    """kind의 가장 최근 변경이 가리키는 버전 — 콘솔 설정(라우팅 정책·알림 설정)의 현재 값."""
+
+    version_id: int
+    config: dict[str, Any]
+    source: str
+    actor: str | None
+    changed_at: datetime
+
+
+async def latest_change(session: AsyncSession, kind: VersionKind) -> LatestChange | None:
+    stmt = (
+        select(
+            Version.id,
+            Version.config,
+            VersionChange.source,
+            VersionChange.actor,
+            VersionChange.changed_at,
+        )
+        .join(VersionChange, VersionChange.to_version_id == Version.id)
+        .where(VersionChange.kind == kind.value)
+        .order_by(VersionChange.changed_at.desc(), VersionChange.id.desc())
+        .limit(1)
+    )
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        return None
+    return LatestChange(row.id, dict(row.config or {}), row.source, row.actor, row.changed_at)
 
 
 async def has_any_change_to(session: AsyncSession, version_id: int) -> bool:
