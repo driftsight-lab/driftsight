@@ -126,12 +126,14 @@
 | `UNPROCESSABLE` | 422 | 처리 불가 입력 |
 | `INVALID_ROUTING_POLICY` | 422 | τ·r이 0.0~1.0 범위를 벗어남 |
 | `SCENARIO_NOT_FOUND` | 422 | 요청한 시나리오 정의 파일 없음 |
+| `INJECTION_RUN_NOT_FOUND` | 404 | 해당 `runId`의 주입 실험 회차 없음 |
 | `LOGIN_ATTEMPTS_EXCEEDED` | 429 | 로그인 실패 5회 → 10분 잠금 (policies.md 1.1) |
 | `RATE_LIMITED` | 429 | 요청 한도 초과 (`Retry-After` 헤더 전달) |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | `EXTERNAL_API_ERROR` | 502 | 외부 API 호출 실패 (LLM·Slack) |
 | `EXTERNAL_API_UNAVAILABLE` | 503 | 외부 API 다운·타임아웃 |
 | `BUDGET_EXCEEDED` | 503 | LLM 지출 한도 도달 — 2단계 채점 중단 상태 |
+| `INJECTION_UNAVAILABLE` | 503 | 주입 실행기를 쓸 수 없음 — RAG 내부 실행 비활성·질문 집합 없음·RAG 응답 없음(12.3) |
 
 신규 엔드포인트 추가 시 이 표와 0.7 권한 매트릭스를 함께 갱신한다.
 
@@ -664,20 +666,26 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `scenarioId` | 시나리오 식별자 | string | Y | `SCN-{3자리}` 형식. `configs/scenarios/` 내 파일과 일치 |
 | `mode` | 실행 모드 | string | Y | `experiment` / `demo` |
 | `seed` | 랜덤 시드 | number | N | 미지정 시 시나리오 기본값 |
-| `immediate` | 즉시 주입 여부 | boolean | N | `true`면 `at_minute` 무시. 시연용(`demo`)에서만 사용 |
+| `immediate` | 즉시 주입 여부 | boolean | N | 기본 `false`. `true`면 `at_minute` 무시하고 모든 이벤트를 회차 시작 시각에 예정. `mode='experiment'`와 함께 오면 `400 INVALID_REQUEST`(`field: immediate`) |
 
 ```json
 // 요청 예시
 { "scenarioId": "SCN-001", "mode": "demo", "seed": 42, "immediate": true }
 ```
 
-**응답 바디**: `{ runId, scenarioId, mode, status: "RUNNING", startedAt, plannedEvents[] }`
+**응답 바디**: `{ runId, scenarioId, mode, status: "RUNNING", startedAt, plannedEvents[] }` — `plannedEvents[]` 원소는 `{ plannedAt, change, isDecoy }`
 
 **상태 코드**: `202` (완료까지 수십 분 걸리므로 즉시 반환)
 
-**에러**: `INVALID_REQUEST` 400 / `SCENARIO_NOT_FOUND` 422 / `INJECTION_ALREADY_RUNNING` 409
+**에러**: `INVALID_REQUEST` 400 / `SCENARIO_NOT_FOUND` 422 / `INJECTION_ALREADY_RUNNING` 409 / `INJECTION_UNAVAILABLE` 503
 
-**동시성 보장**: `injection_runs`에 `status='RUNNING'`인 행이 있으면 409. 같은 `Idempotency-Key`로 60초 내 재요청하면 기존 `runId`를 반환한다.
+- `Idempotency-Key` 누락·UUID 형식 아님 → 400 (`field: Idempotency-Key`).
+- 시나리오 파일이 검증 규칙(injection-scenarios.md 4.2)을 어기면 400. `details[]`는 `{ field: "scenario", reason }`로 위반 사유를 모두 담는다.
+- 회차 행을 기록한 뒤 RAG 내부 실행(12.3)이 실패하면 회차를 `ABORTED`로 닫고 503 `INJECTION_UNAVAILABLE`(RAG가 409를 돌려주면 409 `INJECTION_ALREADY_RUNNING`).
+
+**동시성 보장**: `injection_runs`에 `status='RUNNING'`인 행이 있으면 409. 검사와 INSERT는 트랜잭션 advisory lock 안에서 해 동시에 두 요청이 와도 한 건만 만든다(test-plan 8.2-9). 같은 사용자가 같은 `Idempotency-Key`로 60초 내 재요청하면 처음 응답(같은 `runId`)을 다시 돌려준다 — 키는 콘솔 프로세스 메모리에 둔다(서버 1대, policies.md 1.1과 같은 이유).
+
+**처리 흐름**: 시나리오 검증 → 회차(`RUNNING`)·예정 이벤트(`planned_at = startedAt + at_minute`, `applied_at` NULL) 커밋 → RAG `POST /internal/v1/injections/{runId}`(12.3) → `202`.
 
 **프론트 계약**
 
@@ -685,10 +693,23 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - 시연에서는 `immediate: true`로 호출. 실험(`experiment`)에서는 쓰지 않는다 — 탐지 지연 측정이 왜곡된다.
 - `mode='demo'` 회차는 실험 지표 집계에서 제외된다(policies.md 9.2).
 
+### 9.1-1 시나리오 목록 조회
+
+- `GET /api/v1/injections/scenarios` — `configs/scenarios/`의 시나리오 파일 전체(시나리오 id 순).
+- 응답 `data[]` 원소: `{ scenarioId, title, label, seed, traffic: { questionSet, rps, durationMin }, eventCount, valid, errors[], warnings[] }`.
+  - 검증 규칙(injection-scenarios.md 4.2) 위반 파일도 `valid: false`와 `errors[]`로 보여준다. 실행 버튼은 `valid: true`일 때만 연다.
+  - 디코이 여부·변경 내용은 목록에 싣지 않는다 — 시연 화면에서 정답이 먼저 보이지 않게 한다.
+
+### 9.1-2 회차 목록 조회
+
+- `GET /api/v1/injections?scenarioId=&mode=&status=&page=&size=` — 페이징 응답, `startedAt` 최신순.
+- `content[]` 원소: `{ runId, scenarioId, mode, status, seed, startedAt, endedAt }`.
+
 ### 9.3 회차 상세 조회
 
-- `GET /api/v1/injections/{runId}`
--응답: `{ runId, scenarioId, scenarioHash, seed, mode, status, baseline, traffic, startedAt, endedAt, events[] }`. 
+- `GET /api/v1/injections/{runId}` — 없으면 404 `INJECTION_RUN_NOT_FOUND`.
+- 응답: `{ runId, scenarioId, scenarioHash, seed, mode, status, baseline, traffic, startedAt, endedAt, events[] }`.
+  - `baseline`은 `{ prompt, model, topK, chunkSize }`, `traffic`은 `{ questionSet, rps, durationMin }`(저장은 YAML 키 그대로, 응답만 camelCase).
 - `events[]` 원소: `{ plannedAt, appliedAt, change, isDecoy, changeId }`. 
   - `isDecoy: true` 이벤트는 시연 중 화면에서 숨긴다.
 
@@ -965,7 +986,7 @@ stateDiagram-v2
 - [x]  `keyword` 검색 구현 방식 — 결정: ILIKE 부분 일치(3.2 비고). 느려지면 전문 검색 인덱스 검토
 - [ ]  Console API 응답 형식 최종 합의 — 특히 4.4(A/B 비교)와 6.2(시뮬레이션)는 AI-MDL 확정 필요 (담당 `BOTH`, **기한 2026-10-28**)
 - [ ]  알림 설정 저장 kind — `versions(kind='routing')`을 쓸지 별도 `kind`를 만들지 (담당 `AI-SVC`, 기한 SP3)
-- [ ]  `POST /injections`의 `immediate` 옵션 — `mode='experiment'`일 때 서버가 거부할지 (담당 `BOTH`, 기한 SP3)
+- [x]  `POST /injections`의 `immediate` 옵션 — 결정: `mode='experiment'`와 함께 오면 400으로 거부한다(9.2). 탐지 지연 측정이 왜곡되기 때문이다
 
 ---
 
