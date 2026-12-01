@@ -393,7 +393,7 @@ erDiagram
 | id | BIGINT | PK, IDENTITY | N | — | 기본 키 |
 | trace_pk | BIGINT | FK → traces.id, RESTRICT, UNIQUE | N | — | 검사 대상 트레이스 |
 | status | VARCHAR(20) | CHECK | N | — | `PENDING` / `RUNNING` / `DONE` / `FAILED` |
-| attempts | SMALLINT | CHECK >= 0 | N | — | 시도 횟수. 상한 초과 시 FAILED |
+| attempts | SMALLINT | CHECK >= 0 | N | — | 점유(시도) 횟수. 점유 시 1 증가. 재시도 3회 소진(`attempts > 3`) 후 실패하면 FAILED |
 | available_at | TIMESTAMPTZ | — | N | — | 재시도 백오프용 — 이 시각 이후에만 점유 가능 |
 | locked_at | TIMESTAMPTZ | — | Y | — | 점유 시각. stale lock 회수 기준 |
 | locked_by | VARCHAR(100) | — | Y | — | 점유한 워커 식별자 |
@@ -416,12 +416,12 @@ erDiagram
 | status | PENDING | 대기 | 트레이스 저장과 **같은 트랜잭션**에서 생성 |
 | status | RUNNING | 워커 점유 중 | `SKIP LOCKED`로 선점 |
 | status | DONE | 1·2단계 처리 완료 | `evaluations` INSERT 성공 후 |
-| status | FAILED | 재시도 상한 초과 | `attempts > MAX_ATTEMPTS` |
+| status | FAILED | 재시도 상한 초과 | `attempts > 3`인 작업이 실패, 또는 입력 검증 실패 |
 
 **비고**
 
 - `traces` INSERT와 `eval_jobs` INSERT는 반드시 한 트랜잭션이어야 한다. "저장은 됐는데 검사는 안 된" 유실 상태를 막는 것이 이 테이블의 존재 이유다(ADR-004).
-- `RUNNING` 상태로 `locked_at`이 5분을 넘긴 행은 스케줄러가 `PENDING`으로 되돌리고 `attempts`를 증가시킨다.
+- `RUNNING` 상태로 `locked_at`이 5분을 넘긴 행은 스케줄러가 실패 1회로 처리해 `PENDING`으로 되돌린다(재시도를 다 썼으면 `FAILED`). `attempts`는 점유 시 이미 증가했으므로 회수 시 바꾸지 않는다(policies.md > 4).
 
 #### evaluations `[IMMUTABLE]`
 

@@ -91,7 +91,7 @@
 | --- | --- | --- |
 | 세션 토큰 | **24시간** | 401 반환 → 재로그인 |
 | 로그인 잠금 | **10분** | 잠금 해제, 실패 카운터 초기화 |
-| 검사 작업 점유(stale lock) | **5분** | `RUNNING` → `PENDING` 복귀, `attempts` 증가 |
+| 검사 작업 점유(stale lock) | **5분** | 실패 1회로 처리 — `RUNNING` → `PENDING` 복귀(백오프 적용), 재시도를 다 썼으면 `FAILED` |
 | 검사 작업 재시도 백오프 | **2s → 8s → 32s** | `available_at` 갱신 후 재대기 |
 | 검사 배치 대기(T) | **2초** (또는 N=16건) | 먼저 도달한 조건에서 배치 추론 실행 |
 | 드리프트 판정 창 | **5분** (비교 변수: 15분, N건) | 창 종료 시 집계·판정 후 `quality_windows` 기록. **창 배분 기준은 `traces.started_at`** |
@@ -153,7 +153,7 @@
 
 | 이탈 구간 | 복구 기준 | 복구 방법 |
 | --- | --- | --- |
-| 워커 비정상 종료 | `locked_at`이 5분 경과 | 스케줄러가 `PENDING`으로 되돌리고 `attempts` 증가 |
+| 워커 비정상 종료 | `locked_at`이 5분 경과 | 스케줄러가 실패 1회로 처리해 `PENDING`으로 되돌린다(`attempts`는 점유 시 이미 증가) |
 | Collector 중단 | 수집만 중단 | **RAG 서비스는 정상 동작.** 복구 후 신규 요청부터 다시 수집 |
 | DB 재기동 | 커넥션 끊김 | 애플리케이션이 재연결. 미커밋 트랜잭션은 롤백 |
 | 에이전트 중단 | 인시던트가 `INVESTIGATING`에 머묾 | 스케줄러가 30분 초과 시 `agent_fallback=true`로 규칙 기반 결과를 채우고 종료 |
@@ -267,21 +267,24 @@ DB 제약이나 코드 조건으로 보장해야 하는 핵심 규칙이다. 구
 | — | 트레이스 저장 | `PENDING` | 트레이스 INSERT와 **같은 트랜잭션** |
 | `PENDING` | 워커 점유 | `RUNNING` | `available_at <= now()`, `SKIP LOCKED`로 선점 |
 | `RUNNING` | 검사 완료 | `DONE` | 1단계(및 필요 시 2단계) 결과 INSERT 성공 |
-| `RUNNING` | 검사 실패 | `PENDING` | `attempts < 3` — 백오프 후 재대기 |
-| `RUNNING` | 재시도 상한 초과 | `FAILED` | `attempts >= 3` |
-| `RUNNING` | 점유 5분 경과(워커 사망) | `PENDING` | stale lock 회수, `attempts` 증가 |
+| `RUNNING` | 검사 실패 | `PENDING` | `attempts <= 3` — `attempts`번째 백오프(2s → 8s → 32s) 후 재대기 |
+| `RUNNING` | 재시도 상한 초과 | `FAILED` | `attempts > 3` (재시도 3회 소진) |
+| `RUNNING` | 입력 검증 실패 | `FAILED` | 재시도하지 않음 (6.1) |
+| `RUNNING` | 점유 5분 경과(워커 사망) | `PENDING` / `FAILED` | stale lock 회수 — 검사 실패와 같은 규칙 |
 
 ```
 stateDiagram-v2
     [*] --> PENDING : 트레이스 저장(동일 트랜잭션)
     PENDING --> RUNNING : 워커 점유(SKIP LOCKED)
     RUNNING --> DONE : 검사 결과 저장 성공
-    RUNNING --> PENDING : 실패 후 백오프 (attempts < 3)
+    RUNNING --> PENDING : 실패 후 백오프 (attempts <= 3)
     RUNNING --> PENDING : stale lock 회수 (5분 경과)
     RUNNING --> FAILED : 재시도 상한 초과
     DONE --> [*]
     FAILED --> [*]
 ```
+
+- `attempts`는 **점유 횟수**다. 워커가 작업을 점유할 때 1 증가하고(erd.md 10장 큐 점유 쿼리), 실패·stale lock 회수 시에는 바꾸지 않는다. 첫 시도 1회 + 재시도 3회(6.1)이므로 `attempts`가 4인 작업이 실패하면 `FAILED`다.
 
 ### 인시던트 (`incidents`)
 
