@@ -57,7 +57,7 @@ WHERE qw.metric = :metric
   AND qw.window_size_sec = :size
   AND qw.window_start < :before
   AND qw.is_drift = false
-  AND qw.drift_score IS NOT NULL
+  AND qw.sample_count >= :min_samples
   AND NOT EXISTS (
       SELECT 1
       FROM incidents i
@@ -115,8 +115,13 @@ async def baseline_windows(
     window_sec: int,
     before: datetime,
     limit: int,
+    min_samples: int,
 ) -> list[tuple[datetime, datetime]]:
-    """`before` 이전의 정상 판정 창(최근순 최대 `limit`개). policies.md > 3.4 baseline 기준."""
+    """`before` 이전의 정상 창(최근순 최대 `limit`개). policies.md > 3.4 baseline 기준.
+
+    baseline 부족으로 보류된 창도 표본이 `min_samples` 이상이면 넣는다 — 빼면 판정 기록이
+    없는 환경에서 baseline이 영원히 차지 않는다.
+    """
     rows = await session.execute(
         _BASELINE,
         {
@@ -126,6 +131,7 @@ async def baseline_windows(
             "before": before,
             "dismissed": IncidentStatus.DISMISSED.value,
             "limit": limit,
+            "min_samples": min_samples,
         },
     )
     return [(r.window_start, r.window_end) for r in rows.all()]

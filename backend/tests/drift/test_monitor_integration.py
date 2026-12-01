@@ -105,6 +105,20 @@ async def test_short_baseline_is_deferred(factory: Factory) -> None:
     assert det.calls == []
 
 
+async def test_deferred_windows_fill_baseline_on_fresh_db(factory: Factory) -> None:
+    # 판정 기록이 없는 환경: 앞선 12개 창이 모두 baseline 부족으로 보류돼도 baseline이 된다
+    det = FakeDetector(is_drift=False, score=0.01)
+    async with factory() as s, s.begin():
+        for i in range(12):
+            await add_window(s, T0 - W * (i + 1), metric=det.required_metric, drift_score=None)
+    await fill(factory, 30)
+    await monitor(factory, det).evaluate(WIN)
+
+    (row,) = [r for r in await rows(factory) if r.window_start == T0]
+    assert row.drift_score is not None
+    assert len(det.calls) == 1
+
+
 async def test_detector_input_error_skips_only_that_pair(factory: Factory) -> None:
     ok = FakeDetector("fixed_threshold", score=0.01)
     broken = FakeDetector("embedding_distance", "embedding_distance", raises=True)
