@@ -587,6 +587,25 @@ erDiagram
 - `top1_version_change_id`는 `agent_result`의 1순위 후보와 항상 일치해야 한다(7장 정합성 규칙).
 - `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다.
 - `agent_fallback=true`인 인시던트는 에이전트 성능 평가 모집단에서 제외한다.
+- **`agent_result` 구조** — 에이전트 결론과 규칙 기반 폴백이 같은 구조를 쓴다(api.md 5.3 `causeCandidates`의 원천).
+
+  ```json
+  {
+    "candidates": [
+      {"rank": 1, "change_id": 42, "label": "prompt: rag-qa-v1 → rag-qa-v1-terse",
+       "confidence": 0.8, "evidence": "근거 요약", "evidence_trace_ids": ["<32자 hex>"]}
+    ],
+    "summary": "조사 요약",
+    "estimated_start_at": "2026-12-01T09:00:00Z",
+    "fallback_reason": null,
+    "usage": {"calls": 5, "input_tokens": 21000, "output_tokens": 1800, "cost_usd": 0.06}
+  }
+  ```
+
+  - `candidates`는 `rank` 오름차순, 최대 5개다. `change_id`는 조사 범위 안의 `version_changes.id`만 허용하고 `label`은 그 행에서 만든다. 후보가 없으면 빈 배열이고 `top1_version_change_id`는 NULL이다.
+  - `confidence`는 0~1, 폴백이면 `null`이다. `evidence_trace_ids`는 최대 10개다.
+  - `fallback_reason`은 폴백일 때만 채운다: `max_calls` / `max_tokens` / `budget` / `invalid_conclusion` / `llm_error` / `agent_unavailable` / `timeout`.
+  - `usage.cost_usd`는 조사 1건의 LLM 비용이며 지출 한도 합계(policies.md 6.2)에 들어간다.
 
 #### agent_steps `[IMMUTABLE]`
 
