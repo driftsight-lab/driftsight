@@ -7,6 +7,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from src.drift.fixed_threshold import FixedThresholdDetector
 from src.drift.settings import DriftSettings, Pair
 from src.interfaces.protocols import DriftDetector
 
@@ -33,7 +34,14 @@ class DetectorBinding:
 
 Factory = Callable[[str, DriftSettings], DetectorBinding]  # (metric, settings) → binding
 
-REGISTRY: dict[str, Factory] = {}
+
+def fixed_threshold(metric: str, settings: DriftSettings) -> DetectorBinding:
+    """서비스 쪽 임시 판정기. 임계값은 `DRIFT_THRESHOLD_RATIO`이고 설정 스냅샷으로 남는다."""
+    threshold = settings.drift_threshold_ratio
+    return DetectorBinding(FixedThresholdDetector(metric, threshold), {"threshold": threshold})
+
+
+REGISTRY: dict[str, Factory] = {"fixed_threshold": fixed_threshold}
 
 
 def build_bindings(
