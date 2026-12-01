@@ -62,3 +62,15 @@ export interface VersionChange {
   actor: string | null;
   changedAt: string;
 }
+
+/** 트레이스 목록 페이징 응답 — api.md 0.4 페이징 표준. 분포 패널은 `totalElements`만 쓴다. */
+export interface PageInfo {
+  page: number;
+  size: number;
+  totalElements: number;
+  hasNext: boolean;
+}
+
+export type RoutedReason = 'threshold' | 'sample' | 'none';
+
+export type RoutingDistribution = Record<RoutedReason, number>;

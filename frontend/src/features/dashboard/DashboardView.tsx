@@ -9,6 +9,7 @@ import { useApiQuery } from '@/lib/useApiQuery';
 import { CostPanel } from './CostPanel';
 import {
   fetchCost,
+  fetchRoutingDistribution,
   fetchSummary,
   fetchTimeseries,
   fetchVersionChanges,
@@ -17,6 +18,7 @@ import {
   rangeOf,
 } from './data';
 import { QualityChart } from './QualityChart';
+import { RoutingPanel } from './RoutingPanel';
 import { SummaryCards } from './SummaryCards';
 import { VersionChanges } from './VersionChanges';
 
@@ -52,6 +54,7 @@ export function DashboardView() {
   );
   const cost = useApiQuery(`cost:${period}`, () => fetchCost(rangeOf(period)));
   const changes = useApiQuery(`changes:${period}`, () => fetchVersionChanges(rangeOf(period)));
+  const routing = useApiQuery(`routing:${period}`, () => fetchRoutingDistribution(rangeOf(period)));
 
   return (
     <div className="space-y-6">
@@ -115,7 +118,10 @@ export function DashboardView() {
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Panel title="2단계 라우팅 분포">
+          <Loadable query={routing} render={(d) => <RoutingPanel distribution={d} />} />
+        </Panel>
         <Panel title="최근 드리프트 알림">
           <EmptyState>인시던트 조회 기능이 연결되면 표시됩니다.</EmptyState>
         </Panel>

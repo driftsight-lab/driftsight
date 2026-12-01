@@ -1,6 +1,14 @@
 import { api } from '@/lib/api';
 
-import type { MetricsCost, MetricsSummary, MetricsTimeseries, VersionChange } from './types';
+import type {
+  MetricsCost,
+  MetricsSummary,
+  MetricsTimeseries,
+  PageInfo,
+  RoutedReason,
+  RoutingDistribution,
+  VersionChange,
+} from './types';
 
 export type PeriodKey = '24h' | '7d';
 
@@ -34,3 +42,22 @@ export const fetchCost = (range: TimeRange) =>
 
 export const fetchVersionChanges = (range: TimeRange) =>
   api.get<VersionChange[]>('/version-changes', { ...range });
+
+const ROUTED_REASONS: RoutedReason[] = ['threshold', 'sample', 'none'];
+
+/**
+ * 2단계 라우팅 사유별 트레이스 수(인수 기준 8.5-03).
+ * 전용 집계 API가 없어 트레이스 목록(3.2)을 사유로 거르고 `totalElements`만 읽는다.
+ */
+export async function fetchRoutingDistribution(range: TimeRange): Promise<RoutingDistribution> {
+  const counts = await Promise.all(
+    ROUTED_REASONS.map((routedReason) =>
+      api.get<PageInfo>('/traces', { ...range, routedReason, page: 0, size: 1 }),
+    ),
+  );
+  return {
+    threshold: counts[0].totalElements,
+    sample: counts[1].totalElements,
+    none: counts[2].totalElements,
+  };
+}
