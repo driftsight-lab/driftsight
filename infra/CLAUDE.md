@@ -1,4 +1,4 @@
-# infra/CLAUDE.md — AISV-Team17
+# infra/CLAUDE.md — DriftSight-Lab
 
 Also follow the root `CLAUDE.md`. If a rule below conflicts with the root file, follow this file.
 
