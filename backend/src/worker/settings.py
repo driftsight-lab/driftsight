@@ -16,6 +16,9 @@ class WorkerSettings(BaseAppSettings):
     worker_batch_size: int = Field(default=16, ge=1, le=16)
     worker_poll_interval_seconds: float = Field(default=2, gt=0)
     worker_concurrency: int = Field(default=4, ge=1)
+    # policies.md > 3.2 — τ·r 초기값. routing 변경 이력이 있으면 그쪽이 우선한다
+    worker_onnx_threshold: float = Field(default=0.6, ge=0.0, le=1.0)
+    worker_sample_rate: float = Field(default=0.05, ge=0.0, le=1.0)
     otel_exporter_otlp_endpoint: str | None = None  # 없으면 메트릭을 내보내지 않는다
     otel_service_name: str = "worker"
     # model-registry.md > 4 · 5 — 리비전은 커밋 해시로 고정

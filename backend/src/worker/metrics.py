@@ -18,6 +18,7 @@ class WorkerMetrics:
     job_duration: Histogram  # ms, 레이블 stage
     stage1_batch_size: Histogram  # 레이블 detector
     job_failed: Counter  # 레이블 reason(inference/llm/parse)
+    routed: Counter  # 레이블 reason(threshold/sample/none)
 
     @classmethod
     def create(cls, meter: Meter | None = None) -> "WorkerMetrics":
@@ -27,4 +28,5 @@ class WorkerMetrics:
             job_duration=m.create_histogram("app.eval.job.duration", unit="ms"),
             stage1_batch_size=m.create_histogram("app.eval.stage1.batch_size"),
             job_failed=m.create_counter("app.eval.job.failed"),
+            routed=m.create_counter("app.eval.routed.count", description="라우팅 판정 수"),
         )

@@ -282,6 +282,9 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | `WORKER_BATCH_SIZE` | `16` | 한 번에 ONNX 추론할 최대 건수. |
 | `WORKER_STALE_LOCK_SECONDS` | `300` | 검사 작업 점유 만료(초). `locked_at`이 이 시간을 넘긴 `RUNNING` 작업은 `PENDING`으로 되돌린다 (정책 TTL 표). |
 
+> **라우팅 τ·r (정책 3.2)**: `WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`는 초기값이다. 콘솔에서 라우팅 정책을 적용해 `version_changes`(kind=`routing`)가 생기면 그 값이 우선하고, 워커는 배치마다 다시 읽는다. 범위(0.0~1.0) 밖이면 기동이 중단되고, `WORKER_SAMPLE_RATE=0`이면 기동 시 경고를 남긴다.
+> 
+
 > **불변식 (정책 2.2)**: `WORKER_BATCH_WAIT_SECONDS` < `DRIFT_WINDOW_MINUTES`(초 환산), `WORKER_STALE_LOCK_SECONDS` > `max(LLM_TIMEOUT_SECONDS, LLM_JUDGE_TIMEOUT_SECONDS)` 를 항상 만족해야 한다. 위반 시 기동이 중단된다.
 > 
 

@@ -20,6 +20,8 @@ from src.worker.embedder import SentenceTransformerEmbedder, check_dimension
 from src.worker.loop import WorkerLoop
 from src.worker.metrics import WorkerMetrics
 from src.worker.queue import JobQueue
+from src.worker.router import ThresholdSampleRouter
+from src.worker.routing import RoutingPolicy, RoutingStep
 from src.worker.settings import WorkerSettings, default_worker_id, get_worker_settings
 from src.worker.stage1 import Stage1Handler
 
@@ -47,7 +49,12 @@ def build_loops(
     metrics: WorkerMetrics,
 ) -> list[WorkerLoop]:
     """`WORKER_CONCURRENCY`개 루프가 모델을 공유한다(ONNX 세션은 스레드 안전)."""
-    handler = Stage1Handler(sessionmaker, detector, embedder, metrics=metrics)
+    routing = RoutingStep(
+        ThresholdSampleRouter(),
+        RoutingPolicy(settings.worker_onnx_threshold, settings.worker_sample_rate),
+        metrics,
+    )
+    handler = Stage1Handler(sessionmaker, detector, embedder, routing=routing, metrics=metrics)
     worker_id = default_worker_id()
     return [
         WorkerLoop(
@@ -66,6 +73,8 @@ def build_loops(
 async def run(settings: WorkerSettings) -> None:
     if settings.otel_exporter_otlp_endpoint:
         setup_metrics(settings.otel_service_name, settings.otel_exporter_otlp_endpoint)
+    if settings.worker_sample_rate == 0:
+        logger.warning("WORKER_SAMPLE_RATE=0 — miss rate cannot be estimated (policies.md > 3.2)")
     detector, embedder = load_models(settings)
     logger.info("worker started: evaluator_key=%s embedding=%s", detector.name, embedder.name)
     loops = build_loops(settings, get_sessionmaker(), detector, embedder, WorkerMetrics.create())
