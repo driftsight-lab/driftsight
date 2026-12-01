@@ -72,13 +72,20 @@ services:
       EMBEDDING_REVISION: ${EMBEDDING_REVISION}
       CONFIGS_DIR: /app/configs
       RAG_CORPUS_PATH: ${RAG_CORPUS_PATH:-}      # 코퍼스 적재 명령용 (docker.md 참고)
+      # 주입 실험 (api.md 12.3) — 토큰이 비면 내부 실행 엔드포인트를 열지 않는다
+      RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
+      RAG_QUESTION_SET_PATH: ${RAG_QUESTION_SET_PATH:-/app/data/ms_marco/questions_eval_v1.jsonl}
+      HF_HOME: /models/hf-cache
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: rag
     volumes:
       - ./configs:/app/configs:ro
+      # 질문 집합 (model 파트 prepare_msmarco 출력, Git 제외) — 트래픽 생성기 입력
+      - ./model/src/data/processed/ms_marco:/app/data/ms_marco:ro
+      - hf_cache:/models/hf-cache
     ports:
       - "8000:8000"
-    mem_limit: 512m
+    mem_limit: 1024m
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,10 +112,28 @@ services:
       <<: *time-policy
       DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      # 1단계 탐지 — 로컬 ONNX 폴더 (model-registry.md 4장 2-1)
+      DETECTOR_REPO: ${DETECTOR_REPO:-KRLabsOrg/lettucedect-base-modernbert-en-v1}
+      DETECTOR_REVISION: ${DETECTOR_REVISION:-}
+      DETECTOR_FORMAT: ${DETECTOR_FORMAT:-onnx-fp32}
+      DETECTOR_ONNX_DIR: /app/models/lettucedetect-onnx
+      EMBEDDING_REPO: ${EMBEDDING_REPO:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_REVISION: ${EMBEDDING_REVISION}
+      HF_HOME: /models/hf-cache
+      # 2단 라우팅 초기값(policies.md 3.2 — 콘솔 변경 이력이 있으면 그 값이 우선)·채점
+      WORKER_ONNX_THRESHOLD: ${WORKER_ONNX_THRESHOLD:-0.6}
+      WORKER_SAMPLE_RATE: ${WORKER_SAMPLE_RATE:-0.05}
+      WORKER_LLM_STAGE_ENABLED: ${WORKER_LLM_STAGE_ENABLED:-true}
+      LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-claude-sonnet-5-5}
+      LLM_BUDGET_USD: ${LLM_BUDGET_USD:-200}
+      CONFIGS_DIR: /app/configs
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: worker
     volumes:
-      - models:/app/models
-    mem_limit: 1536m
+      - ./configs:/app/configs:ro
+      - ./models:/app/models:ro     # Git 제외 — 저장소 루트 models/ (model-registry.md 4장 2-1)
+      - hf_cache:/models/hf-cache
+    mem_limit: 2048m
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,9 +176,18 @@ services:
       DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
       AGENT_DB_DSN: ${AGENT_DB_DSN}           # CD의 alembic upgrade가 aisv_ro 비밀번호를 설정
       CONSOLE_SECRET_KEY: ${CONSOLE_SECRET_KEY}
+      # 시드 계정 — `python -m src.console.seed`가 읽는다 (docker.md 3.3)
+      CONSOLE_ADMIN_USERNAME: ${CONSOLE_ADMIN_USERNAME:-admin}
+      CONSOLE_ADMIN_DISPLAY_NAME: ${CONSOLE_ADMIN_DISPLAY_NAME:-}
       CONSOLE_ADMIN_PASSWORD: ${CONSOLE_ADMIN_PASSWORD}
+      # 주입 실험 — 시나리오 목록은 configs/scenarios/, 실행은 RAG 내부 엔드포인트
+      CONFIGS_DIR: /app/configs
+      RAG_INTERNAL_URL: http://rag:8000
+      RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
       OTEL_SERVICE_NAME: console
-    mem_limit: 256m
+    volumes:
+      - ./configs:/app/configs:ro
+    mem_limit: 384m
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,4 +208,4 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
-  models:
+  hf_cache:       # sentence-transformers 임베딩 모델 캐시 (rag·worker 공유)

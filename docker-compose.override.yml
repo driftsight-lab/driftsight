@@ -11,33 +11,41 @@ services:
     ports:
       - "9091:9090"
 
+  # 로컬 전용 — 콘솔 대시보드의 Grafana 패널 임베드(ADR-008)를 로그인 없이 확인한다.
+  # 운영은 policies.md 1.5대로 Grafana를 직접 노출하지 않으므로 base에는 넣지 않는다.
+  grafana:
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+
   rag:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
     command: uvicorn src.rag.main:app --host 0.0.0.0 --port 8000 --reload
 
   ingest:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
     command: uvicorn src.ingest.main:app --host 0.0.0.0 --port 8001 --reload
     ports:
       - "8001:8001"
 
   worker:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
 
   drift:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
 
   agent:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
 
   console:
     volumes:
-      - ./backend:/app
+      - ./backend/src:/app/src        # 소스만 — /app/.venv(이미지)를 가리지 않게
     command: uvicorn src.console.main:app --host 0.0.0.0 --port 8002 --reload
     ports:
       - "8002:8002"

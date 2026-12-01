@@ -1,6 +1,6 @@
 # Docker 컨테이너 운영 매뉴얼
 
-> **최종 수정일**: 2026-11-02   
+> **최종 수정일**: 2026-12-01   
 > **담당**: AI-SVC
 
 ---
@@ -38,16 +38,16 @@
 | --- | --- | --- |
 | `postgres` | 2048m | pgvector 인덱스 상주 고려 |
 | `otel-collector` | 256m | ADR-013 명시값 |
-| `rag` | 512m | 임베딩 모델 로드 시 스파이크 |
+| `rag` | 1024m | 임베딩 모델(torch) 적재 후 약 660MiB 실측(2026-12-01, 로컬) — 512m로는 한도에 붙음 |
 | `ingest` | 256m |  |
-| `worker` | 1536m | ONNX 모델 + sentence-transformers 적재 고려 |
+| `worker` | 2048m | ONNX FP32 + 임베딩 모델 적재 후 1.3~1.5GiB 실측 — 1536m로는 한도에 붙음. INT8 전환(S-5-6) 후 재측정 |
 | `drift` | 256m | APScheduler 상주 |
 | `agent` | 512m | LLM 호출 버퍼 |
-| `console` | 256m |  |
+| `console` | 384m | 로컬 `--reload` 기준 200~245MiB 실측 |
 | `frontend` | 256m | Next.js standalone |
 | `prometheus` | 512m | 15일 보존 기준 |
 | `grafana` | 256m |  |
-| **합계** | **~6,912m (≈ 6.75 GB)** | 8 GB 중 84% — Swap 2 GB로 스파이크 흡수 |
+| **합계** | **7,808m (7.6 GiB)** | 8 GiB 중 95% — Swap 2 GB로 스파이크 흡수. `docker compose config`의 `mem_limit` 합으로 확인 |
 
 ---
 
@@ -67,9 +67,12 @@ notepad .env   # Windows
 
 ### 3.2 전체 스택 기동
 
+`docker-compose.override.yml`은 같은 폴더에 있으면 자동으로 함께 읽힌다. 로컬 덮어쓰기는 `backend/src`만 컨테이너에 연결한다 — `backend/` 전체를 연결하면 이미지의 가상환경(`/app/.venv`)이 가려져 서비스가 뜨지 않는다.
+
 ```bash
 # 이미지 빌드 + 백그라운드 실행
-docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --build
+# drift·agent는 판정기·에이전트 구현(S-9·S-10 범위) 전이라 아직 기동 대상에서 뺀다
+docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker console frontend
 
 # 상태 확인
 docker compose ps
@@ -78,26 +81,27 @@ docker compose ps
 docker compose logs -f
 ```
 
-### 3.3 DB 마이그레이션 (최초 실행 또는 스키마 변경 시)
+### 3.3 DB 마이그레이션·시드 계정 (최초 실행 또는 스키마 변경 시)
 
 ```bash
-docker compose exec console alembic upgrade head
+# 마이그레이션 — console 환경에 AGENT_DB_DSN이 있어 aisv_ro 비밀번호도 이때 설정된다
+docker compose run --rm console alembic upgrade head
+
+# 콘솔 시드 계정 — CONSOLE_ADMIN_USERNAME·CONSOLE_ADMIN_PASSWORD(.env)로 생성·갱신
+docker compose run --rm console python -m src.console.seed
 ```
 
-### 3.4 ONNX 모델 다운로드 (최초 실행 시)
+### 3.4 1단계 탐지 모델 반입 (최초 실행 시)
+
+LettuceDetect 기준선은 HF에 ONNX가 없어 로컬에서 내보낸 FP32 ONNX를 쓴다(`model-registry.md` 4장 2-1). 저장소 루트 `models/lettucedetect-onnx/`(Git 제외)를 compose가 워커의 `/app/models`에 읽기 전용으로 연결한다.
 
 ```bash
-# SP2 기준: LettuceDetect 기준선 모델 (ADR-027)
-# SP3에서 자체 학습 모델(aisv-team17/halludetect-onnx)로 교체 예정
-docker compose exec worker python -c "
-from huggingface_hub import snapshot_download
-snapshot_download(
-    repo_id='KRLabsOrg/lettucedect-base-modernbert-en-v1',
-    local_dir='/app/models'
-)
-print('모델 다운로드 완료')
-"
+ls models/lettucedetect-onnx      # model.onnx · config.json · tokenizer.json 등이 있어야 한다
+docker compose restart worker     # 폴더를 새로 만든 뒤에는 워커를 다시 띄운다
 ```
+
+- 기존 `.env`에 `DETECTOR_FORMAT=onnx-int8`이 남아 있으면 `onnx-fp32`로 바꾼다. 형식이 평가자 키(`evaluator_key`)에 들어가 FP32 모델 결과가 INT8로 기록된다.
+- 임베딩 모델(all-MiniLM-L6-v2)은 첫 기동 때 HF에서 받아 `hf_cache` 볼륨(`/models/hf-cache`)에 둔다. RAG와 워커가 같이 쓴다.
 
 ### 3.5 서비스 접근 URL (로컬)
 
@@ -108,7 +112,58 @@ print('모델 다운로드 완료')
 | Ingest API 문서 | http://localhost:8001/docs | override.yml 포트 노출 시 |
 | 관제 콘솔 백엔드 | http://localhost:8002/docs | override.yml 포트 노출 시 |
 | Prometheus | http://localhost:9091 | 로컬 포트 충돌로 9091 사용 |
-| Grafana | http://localhost:3001 | admin / `.env`의 `GF_SECURITY_ADMIN_PASSWORD` |
+| Grafana | http://localhost:3001 | 로컬은 익명 읽기 전용(콘솔 임베드 확인용, override). 편집은 admin / `.env`의 `GF_SECURITY_ADMIN_PASSWORD` |
+
+---
+
+### 3.6 SCN-001 수동 주입 시연 (테스트 계획 8.5-01~05)
+
+계측된 요청이 1·2단 검사를 거쳐 대시보드에 도달하고, SCN-001(프롬프트 간결화) 주입 뒤 품질 시계열이 떨어지는지 로컬에서 확인한다. **실제 LLM을 호출한다** — 생성(소형 모델) 요청 2,700건(0.5 rps × 90분)과 2단계 채점이 비용을 만든다. `LLM_BUDGET_USD`를 넘으면 2단계만 멈춘다.
+
+**사전 준비**
+
+| 항목 | 확인 |
+| --- | --- |
+| `.env` | `ANTHROPIC_API_KEY`, `RAG_INTERNAL_TOKEN`(32자 이상 무작위 — RAG·콘솔이 같은 값을 읽는다), `CONSOLE_*`, `EMBEDDING_REVISION` |
+| 코퍼스 | 6.3 절차로 `corpus_chunks` 적재 |
+| 질문 집합 | `model/src/data/processed/ms_marco/questions_eval_v1.jsonl`(model 파트 `prepare_msmarco` 출력) — RAG에 `/app/data/ms_marco`로 연결된다 |
+| 1단계 모델 | 3.4 |
+| 검사 큐 | 6.5 쿼리에서 `PENDING`·`RUNNING`이 0건 |
+
+**실행**
+
+```bash
+# 1) 로그인 — 세션 쿠키 저장 (프론트 http://localhost:3000 경유. Secure 쿠키지만 localhost는 curl·브라우저 모두 보낸다)
+curl -s -c cookie.txt -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<CONSOLE_ADMIN_PASSWORD>"}' \
+  http://localhost:3000/api/v1/auth/login
+
+# 2) 시나리오 확인 — SCN-001 valid: true
+curl -s -b cookie.txt http://localhost:3000/api/v1/injections/scenarios
+
+# 3) 시연 회차 시작 — 30분 시점 주입(8.5-05 확인용). 바로 보고 싶으면 "immediate": true
+curl -s -b cookie.txt -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(python -c 'import uuid;print(uuid.uuid4())')" \
+  -d '{"scenarioId":"SCN-001","mode":"demo"}' \
+  http://localhost:3000/api/v1/injections
+
+# 4) 진행 확인 — 10초 간격 폴링 (events[].appliedAt이 채워진다)
+curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
+```
+
+**확인 항목**
+
+| ID | 확인 방법 |
+| --- | --- |
+| 8.5-01 | 콘솔 트레이스 상세에서 버전 3종(프롬프트·모델·검색) 표시. 주입 이후 트레이스는 프롬프트가 `rag-qa-v1-terse` |
+| 8.5-02 | 회차 종료 후 큐가 빌 때 `SELECT COUNT(*) FROM traces t LEFT JOIN eval_jobs j ON j.trace_pk=t.id WHERE j.status!='DONE' AND t.status='OK'` = 0 |
+| 8.5-03 | 대시보드 라우팅 분포 패널에 `threshold`·`sample`·`none` 표시 |
+| 8.5-04 | http://localhost:3000 로그인 → 대시보드·트레이스 화면 접근 |
+| 8.5-05 | 대시보드 품질 시계열이 주입(시작 + 30분) 이후 하락, 변경 주석에 디코이(20분)·정답(30분) 두 건 |
+
+- 회차가 끝나면 RAG가 배포 설정으로 되돌리고 그 변경도 이력에 남는다(actor `SCN-001:restore`).
+- RAG를 회차 도중 재시작하면 회차는 `ABORTED`로 닫힌다. 지표에서 제외하고 다시 실행한다.
+- LLM 없이 기동·1단계만 확인하려면 `WORKER_LLM_STAGE_ENABLED=false`로 워커를 띄우고 RAG 대신 수집 API로 트레이스를 넣는다(이 경우 생성·2단계 비용 없음).
 
 ---
 
