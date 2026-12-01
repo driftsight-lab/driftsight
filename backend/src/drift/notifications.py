@@ -1,6 +1,7 @@
 """인시던트 알림 — 중복 발송 억제와 재시도 (policies.md > 3.6 · 4(`notifications`) · 6.1).
 
-Drift Monitor의 `after_commit` 훅으로 인시던트가 커밋된 뒤 실행한다.
+원인 분석 조사가 끝난 뒤(결론 또는 폴백) `InvestigationStep`이 부른다. 본문에 원인 후보 1순위를
+담는다. 후보가 없으면 판정 근거를 넣는다.
 
 1. 같은 `dedup_key`로 쿨다운 안에 만든 알림이 있으면 억제한다(행을 만들지 않음).
 2. `PENDING` 행과 본문 스냅샷을 먼저 커밋한다. `uq_notifications_incident_channel`에 막히면
@@ -13,7 +14,7 @@ import asyncio
 import logging
 import math
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
@@ -22,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.drift import repository as repo
 from src.drift.metrics import DriftMetrics
-from src.drift.monitor import RecordedWindow
 from src.interfaces.exceptions import PlatformError
 from src.interfaces.protocols import Notifier
 from src.interfaces.types import NotificationPayload
@@ -49,9 +49,12 @@ def dedup_key(metric: str, detector: str, detected_at: datetime, cooldown_sec: i
 
 
 def build_payload(
-    notice: repo.IncidentNotice, console_base_url: str, key: str
+    notice: repo.IncidentNotice,
+    console_base_url: str,
+    key: str,
+    cause: Mapping[str, Any] | None = None,
 ) -> NotificationPayload:
-    """하락 시점·판정 근거·콘솔 링크. 원인 후보는 분석 결과가 생기기 전이라 비운다."""
+    """하락 시점·원인 후보 1순위·근거·콘솔 링크. 후보가 없으면 판정 근거를 근거로 쓴다."""
     value = (
         notice.mean_score
         if notice.metric == QualityMetric.QUALITY_SCORE
@@ -63,7 +66,7 @@ def build_payload(
     evidence = f"판정기 {notice.detector_name}, 기준 대비 악화 폭 {delta}"
     if threshold is not None:
         evidence += f" (임계값 {threshold})"
-    return {
+    payload: NotificationPayload = {
         "title": f"품질 저하 감지 — {notice.metric}",
         "summary": (
             f"{notice.window_start:%Y-%m-%d %H:%M} UTC 시작 창에서 {notice.metric} {shown}"
@@ -72,6 +75,10 @@ def build_payload(
         "console_url": f"{console_base_url.rstrip('/')}/incidents?id={notice.id}",
         "dedup_key": key,
     }
+    if cause is not None:
+        payload["cause_candidate"] = str(cause["label"])
+        payload["evidence"] = str(cause.get("evidence") or evidence)
+    return payload
 
 
 class NotifyStep:
@@ -96,17 +103,12 @@ class NotifyStep:
         self._sleep = sleep
         self._now = now
 
-    async def __call__(self, recorded: Sequence[RecordedWindow]) -> None:
-        """이번 판정으로 열린 인시던트(트리거 창이 이번 기록)마다 알린다."""
-        async with self._sessionmaker() as session:
-            notices = await repo.incidents_for_windows(session, [r.id for r in recorded])
-        for notice in notices:
-            await self.notify(notice)
-
-    async def notify(self, notice: repo.IncidentNotice) -> NoticeOutcome:
+    async def notify(
+        self, notice: repo.IncidentNotice, cause: Mapping[str, Any] | None = None
+    ) -> NoticeOutcome:
         channel = str(self._notifier.channel)
         key = dedup_key(notice.metric, notice.detector_name, notice.detected_at, self._cooldown)
-        payload = build_payload(notice, self._console, key)
+        payload = build_payload(notice, self._console, key, cause)
         claimed = await self._claim(notice.id, channel, key, payload)
         if isinstance(claimed, NoticeOutcome):
             logger.info("notification for incident %s %s", notice.id, claimed.value.lower())

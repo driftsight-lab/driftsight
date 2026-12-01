@@ -60,3 +60,10 @@ def test_payload_for_hallucination_rate_without_config() -> None:
     )
     assert payload["summary"].endswith("hallucination_rate 0.6000")
     assert "임계값" not in payload["evidence"]
+
+
+def test_payload_with_cause_candidate_uses_its_evidence() -> None:
+    cause = {"label": "prompt: rag-qa-v1 → rag-qa-v1-terse", "evidence": "변경 직후 품질 하락"}
+    payload = build_payload(notice(), "http://c", "k", cause)
+    assert payload["cause_candidate"] == "prompt: rag-qa-v1 → rag-qa-v1-terse"
+    assert payload["evidence"] == "변경 직후 품질 하락"

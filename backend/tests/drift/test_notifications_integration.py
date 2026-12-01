@@ -9,16 +9,11 @@ import pytest
 from sqlalchemy import select, update
 
 from src.drift import repository as repo
-from src.drift.detectors import DetectorBinding
-from src.drift.incidents import IncidentStep
-from src.drift.monitor import DriftMonitor
 from src.drift.notifications import NoticeOutcome, NotifyStep
-from src.drift.window import Window
 from src.interfaces.exceptions import NotificationPermanentError, NotificationTransientError
 from src.interfaces.types import NotificationPayload
 from src.shared.models import Incident, Notification
-from tests.drift.factory import Factory, add_incident, add_scored_trace, add_window, factory
-from tests.drift.fakes import FakeDetector
+from tests.drift.factory import Factory, add_incident, add_window, factory
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 __all__ = ["factory"]
@@ -68,9 +63,10 @@ def notify_step(
 async def open_incident(factory: Factory, start: datetime = T0) -> repo.IncidentNotice:
     async with factory() as s, s.begin():
         wid = await add_window(s, start, is_drift=True, drift_score=0.5, mean_score=0.4)
-        await add_incident(s, wid, start + W + timedelta(seconds=30))
+        incident_id = await add_incident(s, wid, start + W + timedelta(seconds=30))
     async with factory() as s:
-        (notice,) = await repo.incidents_for_windows(s, [wid])
+        notice = await repo.incident_notice(s, incident_id)
+    assert notice is not None
     return notice
 
 
@@ -147,27 +143,3 @@ async def test_unexpected_error_is_recorded_without_message(factory: Factory) ->
     assert await notify_step(factory, notifier).notify(notice) == NoticeOutcome.FAILED
     (row,) = await notifications(factory)
     assert row.error_message == "RuntimeError"
-
-
-async def test_monitor_opens_incident_then_notifies_after_commit(factory: Factory) -> None:
-    """창 판정 → 인시던트 → 커밋 뒤 알림 1회."""
-    async with factory() as s, s.begin():
-        for i in range(12):
-            await add_window(s, T0 - W * (i + 1))
-        for k in range(30):
-            await add_scored_trace(s, T0 + timedelta(seconds=k), stage1=0.6)
-    notifier = ScriptedNotifier()
-    monitor = DriftMonitor(
-        factory,
-        [DetectorBinding(FakeDetector(is_drift=True, score=0.5))],
-        window_sec=300,
-        settle_sec=30,
-        on_recorded=IncidentStep(("fixed_threshold", "quality_score"), cooldown_sec=900),
-        after_commit=notify_step(factory, notifier),
-    )
-    await monitor.evaluate(Window(T0, T0 + W))
-    await monitor.evaluate(Window(T0, T0 + W))  # 이미 기록된 창 → 알림 없음
-
-    (payload,) = notifier.sent
-    assert payload["title"] == "품질 저하 감지 — quality_score"
-    assert [n.status for n in await notifications(factory)] == ["SENT"]
