@@ -405,7 +405,19 @@ gh pr create --draft --base develop --web  # 브라우저에서 템플릿이 채
 
 **Draft 단계:**
 
-1. 필수 체크 4개 통과 확인. 실패하면 `Details`에서 로그 확인 후 같은 브랜치에 수정 커밋.
+1. CI 체크 통과 확인. 실패하면 `Details`에서 로그 확인 후 같은 브랜치에 수정 커밋.
+
+   | 체크 (`ci.yml` 잡) | 내용 |
+   | --- | --- |
+   | `pr-lint` | PR 제목·브랜치 이름·연결 이슈(`Closes #`) — **필수** |
+   | `secret-scan` | PR 커밋 범위 비밀값 스캔(gitleaks, 예외는 `.gitleaks.toml`) |
+   | `backend-check` | backend 린트·포맷·타입·단위 테스트 |
+   | `backend-integration` | PostgreSQL(pgvector) 서비스 컨테이너로 backend `pytest -m integration` |
+   | `model-check` | model 린트·포맷·단위 테스트 |
+   | `frontend-check` | frontend `npm run lint`·`tsc --noEmit`·`npm run build` |
+   | `quality-check` | 위 5개 잡이 모두 성공했는지 확인하는 종합 잡 — **필수** |
+
+   - base 브랜치와 관계없이 모든 PR에서 돈다(Stack PR 포함).
 2. 프롬프트·모델·검색 로직을 바꿨다면 `eval` 라벨을 붙여 평가 결과를 받는다.
 3. 준비되면 `Ready for review` (`gh pr ready`)
 
@@ -636,7 +648,8 @@ ADR은 수정하지 않는다. 결정이 바뀌면 새 ADR을 쓰고 이전 ADR 
 | 계층 | 대상 | LLM 호출 | 실행 시점 |
 | --- | --- | --- | --- |
 | 단위 | 파싱, 전처리, 프롬프트 조립, 도구 입력 검증 | Mock | 매 커밋 (CI) |
-| LLM | 실제 모델 응답 형식, 도구 호출 성공 여부 | 실제 | `eval` 라벨 / 로컬 `pytest -m llm` |
+| 통합 | DB 쿼리, 마이그레이션, 서비스 간 저장 흐름 | Mock | 매 PR (CI `integration-test`) / 로컬 `pytest -m integration` |
+| LLM | 실제 모델 응답 형식, 도구 호출 성공 여부 | 실제 | `eval` 라벨(`eval.yml`, 저장소 시크릿 `ANTHROPIC_API_KEY` 필요) / 로컬 `pytest -m llm` |
 | 평가 | 평가셋 전체 지표 (F1, Recall 등) | 실제 | `eval` 라벨 / 릴리즈 전 |
 
 **MCP 도구:**
