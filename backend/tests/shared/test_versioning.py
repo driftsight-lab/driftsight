@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from src.shared.models.enums import VersionKind
-from src.shared.versioning import ConfigParseError, content_hash, load_snapshot, scan_configs
+from src.shared.versioning import (
+    DIRECTORY_KIND,
+    ConfigParseError,
+    content_hash,
+    load_snapshot,
+    scan_configs,
+)
 
 
 def _write(root: Path, rel: str, data: bytes) -> Path:
@@ -75,8 +81,9 @@ def test_scan_skips_unsupported_files(tmp_path: Path) -> None:
 
 def test_repository_configs_are_loadable() -> None:
     # 저장소의 실제 configs/ 가 기동 시 파싱 실패로 막히지 않는지 확인 (읽기만 함)
+    # RAG 기동과 같이 버전 종류 디렉터리만 읽는다 — scenarios/·otel/은 버전이 아니다
     repo = Path(__file__).resolve().parents[3]
-    snaps = scan_configs([repo / "configs"], root=repo)
+    snaps = scan_configs([repo / "configs" / d for d in DIRECTORY_KIND], root=repo)
 
     assert {s.kind for s in snaps} <= set(VersionKind)
     assert all(s.source_path.startswith("configs/") for s in snaps)

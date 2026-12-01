@@ -94,6 +94,8 @@ class RagRuntime:
     versions: VersionContext | None
     service_name: str
     tracer: trace.Tracer
+    # 배포 설정 스냅샷 (prompt·model·retrieval) — 주입 교체의 기준과 회차 후 복원 대상
+    deployed: dict[str, ConfigSnapshot] | None = None
 
 
 class ChatRequest(BaseModel):
@@ -177,6 +179,11 @@ async def build_runtime(settings: RagSettings) -> RagRuntime:
         versions=versions,
         service_name=settings.otel_service_name,
         tracer=provider.get_tracer("aisv.rag"),
+        deployed={
+            "prompt": by_source[PROMPT_SOURCE],
+            "model": by_source[MODEL_SOURCE],
+            "retrieval": by_source[RETRIEVAL_SOURCE],
+        },
     )
 
 
