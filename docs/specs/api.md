@@ -125,6 +125,7 @@
 | `DUPLICATE_TRACE` | 409 | 이미 수집된 `traceId` (Ingest, 멱등 처리) |
 | `UNPROCESSABLE` | 422 | 처리 불가 입력 |
 | `INVALID_ROUTING_POLICY` | 422 | τ·r이 0.0~1.0 범위를 벗어남 |
+| `INVALID_NOTIFICATION_SETTINGS` | 422 | 알림 채널·임계값·쿨다운이 허용 범위를 벗어남 |
 | `SCENARIO_NOT_FOUND` | 422 | 요청한 시나리오 정의 파일 없음 |
 | `INJECTION_RUN_NOT_FOUND` | 404 | 해당 `runId`의 주입 실험 회차 없음 |
 | `LOGIN_ATTEMPTS_EXCEEDED` | 429 | 로그인 실패 5회 → 10분 잠금 (policies.md 1.1) |
@@ -150,7 +151,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `incidents` | `metric` | `quality_score` / `hallucination_rate` / `embedding_distance` | 감지 지표 |
 | `quality_windows` | `detectorName` | `fixed_threshold` / `ks_test` / `embedding_distance` | 드리프트 판정기. interfaces.md `DriftDetectorName` Enum 값 |
 | `version_changes` | `source` | `deploy` / `injection` / `console` | 변경 출처 |
-| `versions` | `kind` | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` | 버전 종류 |
+| `versions` | `kind` | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` | 버전 종류 |
 | `injection_runs` | `status` | `RUNNING` / `COMPLETED` / `ABORTED` | 실험 회차 상태 |
 | `injection_runs` | `mode` | `experiment` / `demo` | 실험용·시연용 구분 |
 | `notifications` | `status` | `PENDING` / `SENT` / `FAILED` | 알림 발송 상태 |
@@ -647,12 +648,19 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `PUT /api/v1/notification-settings` — `{ channel, enabled, scoreThreshold?, costThresholdUsd?, cooldownMinutes?(5~1440, 기본 30) }`. 
 - 내용 해시가 같으면 이력을 만들지 않는다.
 - 쿨다운 최소 5분: 불변식 "쿨다운 ≥ 드리프트 판정 창" 때문이다(policies.md 2.2). 5분 미만은 422로 거부한다.
+- `channel`은 `slack`만 받는다. `scoreThreshold`는 0.0~1.0, `costThresholdUsd`는 0 이상이다. 범위를 벗어나면 `INVALID_NOTIFICATION_SETTINGS` 422.
+- 저장은 `versions`(kind=`notification`, `source_path='console:notification-settings'`, `config={channel, enabled, scoreThreshold, costThresholdUsd, cooldownMinutes}`)와 `version_changes`(source=`console`, `actor`=로그인 아이디)를 한 트랜잭션으로 남긴다. 생략한 선택 필드는 `null`(쿨다운은 30)로 저장한다.
+- Drift Monitor가 `enabled`·`cooldownMinutes`를 알림 발송에 쓴다(policies.md 3.6). `scoreThreshold`·`costThresholdUsd`는 저장만 한다.
+- 응답과 `GET /api/v1/notification-settings` 응답: `{ channel, enabled, scoreThreshold, costThresholdUsd, cooldownMinutes, webhookConfigured, versionId, changedAt, changedBy }`
+  - 저장 이력이 없으면 `enabled: true`, 쿨다운은 `DRIFT_NOTIFY_COOLDOWN_MINUTES`, `versionId`·`changedAt`·`changedBy`는 `null`이다.
+  - `webhookConfigured`는 품질 알림 Webhook이 설정됐는지만 알린다. URL은 응답에 싣지 않는다(ADR-021).
 
 ### 7.3 Slack 메시지 미리보기
 
 - `POST /api/v1/notification-settings/preview` — Rate Limit 20회/분. 
 - **외부 호출 없이** 서버 내부 렌더링만 수행한다. 미리보기와 실제 발송이 같은 렌더링 코드를 쓴다(policies.md 3.6).
-- 응답: `{ title, summary, causeCandidate, evidence, consoleUrl, rendered }`
+- 요청 바디는 없다. 가장 최근 인시던트로 본문을 만들고, 인시던트가 없으면 예시 값으로 만든다. 원인 후보는 그 인시던트의 조사 결과 1순위다.
+- 응답: `{ title, summary, causeCandidate, evidence, consoleUrl, rendered, sample }` — `rendered`는 Slack에 보낼 `text` 원문, `sample`은 예시 값으로 만들었는지 여부다.
 
 ---
 
@@ -851,7 +859,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
     "properties": {
       "from": { "type": "string", "description": "시작 시각 (ISO 8601 UTC)" },
       "to":   { "type": "string", "description": "종료 시각 (ISO 8601 UTC)" },
-      "kind": { "type": "string", "enum": ["prompt","model","retrieval","judge_prompt","routing","pricing"] }
+      "kind": { "type": "string", "enum": ["prompt","model","retrieval","judge_prompt","routing","pricing","notification"] }
     },
     "required": ["from", "to"]
   }
@@ -1111,7 +1119,7 @@ stateDiagram-v2
 - [x]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 결정: 수집 단계 상한으로 잘린 값을 저장·반환하고 `truncated`로 표시. 오프셋은 저장된 `answer` 기준(3.3 본문 잘림과 1MB 제한)
 - [x]  `keyword` 검색 구현 방식 — 결정: ILIKE 부분 일치(3.2 비고). 느려지면 전문 검색 인덱스 검토
 - [ ]  Console API 응답 형식 최종 합의 — 특히 4.4(A/B 비교)와 6.2(시뮬레이션)는 AI-MDL 확정 필요 (담당 `BOTH`, **기한 2026-10-28**)
-- [ ]  알림 설정 저장 kind — `versions(kind='routing')`을 쓸지 별도 `kind`를 만들지 (담당 `AI-SVC`, 기한 SP3)
+- [x]  알림 설정 저장 kind — 결정: 별도 kind `notification` (7.2). 워커가 `routing` 최신 변경을 정책 원본으로 읽으므로 섞지 않는다
 - [x]  `POST /injections`의 `immediate` 옵션 — 결정: `mode='experiment'`와 함께 오면 400으로 거부한다(9.2). 탐지 지연 측정이 왜곡되기 때문이다
 
 ---

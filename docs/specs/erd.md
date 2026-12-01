@@ -54,7 +54,7 @@ erDiagram
 
     versions {
         BIGINT id PK
-        VARCHAR kind "prompt, model, retrieval, judge_prompt, routing, pricing"
+        VARCHAR kind "prompt, model, retrieval, judge_prompt, routing, pricing, notification"
         VARCHAR name
         CHAR content_hash "sha256"
         JSONB config
@@ -320,7 +320,7 @@ erDiagram
 | 컬럼 | 타입 | 제약 | NULL | 기본값 | 설명 |
 | --- | --- | --- | --- | --- | --- |
 | id | BIGINT | PK, IDENTITY | N | — | 기본 키 |
-| kind | VARCHAR(30) | CHECK | N | — | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` |
+| kind | VARCHAR(30) | CHECK | N | — | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` |
 | name | VARCHAR(100) | — | N | — | 사람이 읽는 버전 이름 (예: `v1.3-terse`) |
 | content_hash | CHAR(64) | — | N | — | 설정 내용의 SHA-256. **같은 해시 = 같은 버전** |
 | source_path | VARCHAR(300) | — | Y | — | 원본 파일 경로 (`configs/prompts/qa.md`) |
@@ -339,6 +339,7 @@ erDiagram
 
 - `kind='routing'`은 콘솔에서 바꾸는 τ·표본 비율 정책이고, `kind='pricing'`은 비용 계산 단가표다. 둘 다 "변경"이므로 버전으로 다뤄 원인 후보에 포함시킨다(ADR-025).
 - `kind='judge_prompt'`는 채점자 자체의 변동과 서비스 품질 저하를 구분하기 위한 것이다.
+- `kind='notification'`은 콘솔에서 저장하는 알림 설정(api.md 7.2)이다. 변경 이력에는 남지만 품질 지표에 영향을 주지 않으므로 원인 후보에서 제외한다(policies.md 3.3). 라우팅 정책과 kind를 나눈 이유는 워커가 `routing`의 최신 변경을 정책 원본으로 읽기 때문이다(policies.md 3.2).
 - 이 테이블은 **애플리케이션이 Git 파일을 읽어서만 INSERT**한다. 사람이 직접 INSERT/UPDATE하지 않는다.
 
 #### version_changes `[IMMUTABLE]`
@@ -889,7 +890,7 @@ DB 제약만으로 보장할 수 없거나 여러 테이블에 걸친 규칙이�
 1. `versions`는 애플리케이션이 Git 파일을 읽어서만 INSERT한다.
 2. 내용 해시가 직전 버전과 같으면 `version_changes`를 기록하지 않는다.
 3. `version_changes.from_version_id`는 같은 `kind`의 직전 버전이어야 한다.
-4. 콘솔에서 라우팅 정책이나 알림 설정을 바꾸면 반드시 `versions`(kind=`routing`) INSERT와 `version_changes`(source=`console`) INSERT가 함께 일어난다.
+4. 콘솔에서 라우팅 정책을 바꾸면 `versions`(kind=`routing`), 알림 설정을 바꾸면 `versions`(kind=`notification`) INSERT와 `version_changes`(source=`console`) INSERT가 한 트랜잭션에서 함께 일어난다. 내용 해시가 현재 버전과 같으면 둘 다 일어나지 않는다.
 
 **감시·분석**
 
@@ -917,7 +918,7 @@ DB 제약만으로 보장할 수 없거나 여러 테이블에 걸친 규칙이�
 | --- | --- | --- |
 | 트레이스 상태 | `OK` / `ERROR` | `traces.status` |
 | 스팬 종류 | `RETRIEVAL` / `PROMPT` / `LLM` / `OTHER` | `spans.kind` |
-| 버전 종류 | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` | `versions.kind`, `version_changes.kind` |
+| 버전 종류 | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` | `versions.kind`, `version_changes.kind` |
 | 변경 출처 | `deploy` / `injection` / `console` | `version_changes.source` |
 | 작업 상태 | `PENDING` / `RUNNING` / `DONE` / `FAILED` | `eval_jobs.status` |
 | 검사 단계 | `1` / `2` (SMALLINT) | `evaluations.stage` |
@@ -1009,7 +1010,7 @@ CREATE TABLE versions (
     git_commit    CHAR(40),
     config        JSONB        NOT NULL,
     created_at    TIMESTAMPTZ  NOT NULL,
-    CONSTRAINT ck_versions_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing')),
+    CONSTRAINT ck_versions_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing','notification')),
     CONSTRAINT uq_versions_kind_hash UNIQUE (kind, content_hash)
 );
 CREATE INDEX idx_versions_kind_created ON versions (kind, created_at DESC);
@@ -1023,7 +1024,7 @@ CREATE TABLE version_changes (
     git_commit       CHAR(40),
     actor            VARCHAR(100),
     changed_at       TIMESTAMPTZ NOT NULL,
-    CONSTRAINT ck_version_changes_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing')),
+    CONSTRAINT ck_version_changes_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing','notification')),
     CONSTRAINT ck_version_changes_source CHECK (source IN ('deploy','injection','console'))
 );
 CREATE INDEX idx_version_changes_changed_at ON version_changes (changed_at DESC);
