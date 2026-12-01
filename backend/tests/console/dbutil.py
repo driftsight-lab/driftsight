@@ -70,3 +70,101 @@ async def login(client: httpx.AsyncClient) -> httpx.Response:
     return await client.post(
         "/api/v1/auth/login", json={"username": USERNAME, "password": PASSWORD}
     )
+
+
+# 평가자 식별자 — `{모델명}-{서빙형식}`(api.md 3.3)
+STAGE1_EVALUATOR = "lettucedetect-onnx-fp32"
+STAGE2_EVALUATOR = "claude-sonnet-5-5"
+
+
+async def add_version(session: object, kind: str, name: str) -> int:
+    """`versions` 1건. 해시는 이름에서 만든다."""
+    import hashlib
+
+    from src.shared.db import utc_now
+    from src.shared.models import Version
+
+    v = Version(
+        kind=kind,
+        name=name,
+        content_hash=hashlib.sha256(f"{kind}:{name}".encode()).hexdigest(),
+        config={"name": name},
+        created_at=utc_now(),
+    )
+    session.add(v)  # type: ignore[attr-defined]
+    await session.flush()  # type: ignore[attr-defined]
+    return int(v.id)
+
+
+async def add_trace(
+    session: object,
+    *,
+    started_at: object,
+    cost: str = "0.001",
+    latency_ms: int = 100,
+    prompt_version_id: int | None = None,
+    stage1: tuple[str, str] | None = None,
+    stage2: tuple[str, str | None, str] | None = None,
+    trace_id: str | None = None,
+    question: str = "What is drift?",
+    answer: str | None = "Drift is change.",
+) -> int:
+    """트레이스 1건과 선택적 1·2단계 평가. stage1=(점수, 라벨), stage2=(점수, 라벨, 비용)."""
+    import uuid
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from src.shared.models import Evaluation, Trace
+
+    start = started_at
+    trace = Trace(
+        trace_id=trace_id or uuid.uuid4().hex,
+        service_name="rag",
+        question=question,
+        answer=answer,
+        provider="anthropic",
+        model_name="claude-haiku-4-5",
+        input_tokens=10,
+        output_tokens=20,
+        cost_usd=Decimal(cost),
+        latency_ms=latency_ms,
+        prompt_version_id=prompt_version_id,
+        status="OK" if answer is not None else "ERROR",
+        started_at=start,
+        ended_at=start + timedelta(milliseconds=latency_ms),  # type: ignore[operator]
+        created_at=start + timedelta(seconds=1),  # type: ignore[operator]
+    )
+    session.add(trace)  # type: ignore[attr-defined]
+    await session.flush()  # type: ignore[attr-defined]
+    now = start + timedelta(seconds=2)  # type: ignore[operator]
+    if stage1 is not None:
+        session.add(  # type: ignore[attr-defined]
+            Evaluation(
+                trace_pk=trace.id,
+                stage=1,
+                evaluator_key=STAGE1_EVALUATOR,
+                score=Decimal(stage1[0]),
+                label=stage1[1],
+                routed_reason="threshold" if stage2 else "none",
+                cost_usd=Decimal(0),
+                latency_ms=5,
+                created_at=now,
+            )
+        )
+    if stage2 is not None:
+        session.add(  # type: ignore[attr-defined]
+            Evaluation(
+                trace_pk=trace.id,
+                stage=2,
+                evaluator_key=STAGE2_EVALUATOR,
+                score=Decimal(stage2[0]),
+                label=stage2[1],
+                routed_reason="threshold",
+                reason_text="grounded",
+                cost_usd=Decimal(stage2[2]),
+                latency_ms=900,
+                created_at=now + timedelta(seconds=1),
+            )
+        )
+    await session.flush()  # type: ignore[attr-defined]
+    return int(trace.id)

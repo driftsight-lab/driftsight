@@ -292,6 +292,11 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 - `avgQualityScore`는 stage 2 결과가 있으면 그 값, 없으면 `1 − stage_1_score`로 표시 레이어에서 변환한 값이다(erd.md 1장 점수 방향 원칙). stage 2는 전체의 일부이므로 프론트는 `stage2Ratio`를 함께 표시한다.
 - 표본 0건이면 평균·비율은 `null` 반환. `0`으로 채우지 않는다.
+- 집계 대상은 `traces.started_at`이 `[from, to)`에 드는 트레이스다. 평가자가 여럿이면 같은 단계에서 가장 최근 행을 쓴다.
+- `hallucinationRate` = 1단계 결과가 있는 트레이스 중 최종 라벨이 `HALLUCINATED`인 비율. 최종 라벨은 stage 2 라벨이 있으면 그 값, 없으면 stage 1 라벨이다.
+- `stage2Ratio` = 1단계 결과가 있는 트레이스 중 stage 2 결과가 있는 비율. 1단계 결과가 0건이면 `0`.
+- `evaluationCostUsd`는 집계 대상 트레이스에 딸린 `evaluations.cost_usd` 합계, `generationCostUsd`는 `traces.cost_usd` 합계다.
+- `p95LatencyMs`는 `traces.latency_ms`의 p95다. 트레이스가 0건이면 `0`.
 
 ### 2.3 품질 시계열 조회
 
@@ -324,12 +329,32 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `deferred: true`인 점은 선을 끊지 말고 **회색 점**으로 표시한다. 값이 없는 것과 저하가 아닌 것은 다르다.
 - 폴링 주기는 30초 기본. 창 길이가 5분이라 더 자주 호출해도 값이 바뀌지 않는다.
 
-**비고**: `quality_windows` 사전 집계를 읽는다. 응답 시간 제약(p95 1초) 때문에 `evaluations`를 실시간 집계하지 않는다.
+**비고**
+
+- `quality_windows` 사전 집계를 읽는다. 응답 시간 제약(p95 1초) 때문에 `evaluations`를 실시간 집계하지 않는다.
+- `detectorName`을 생략하면 `fixed_threshold` 행을 읽는다. 판정기 3종이 같은 창을 각각 기록하므로 한 번에 1종만 돌려준다.
+- `points[].value`는 `metric`별로 `quality_score` → `mean_score`, `hallucination_rate` → `hallucination_rate`, `embedding_distance` → `drift_score` 컬럼이다.
+- `points[].deferred`는 `drift_score IS NULL`로 판단한다. 표본 30건 미만·baseline 부족 창은 `drift_score`를 비워 두기 때문이다(policies.md 3.4).
+- `annotations`는 `version_changes.changed_at`이 `[from, to)`에 드는 변경이다. `label`은 `{kind}: {이전 버전명} → {새 버전명}`이고, 이전 버전이 없으면 `{kind}: {새 버전명}`이다.
 
 ### 2.4 비용 집계 조회
 
-- `GET /api/v1/metrics/cost` — `from`, `to`, `groupBy`(`version`|`hour`). 
+- `GET /api/v1/metrics/cost` — `from`, `to`(필수, 최대 90일), `groupBy`(`version`|`hour`, 기본 `version`). 
 - 응답: `{ items[], projectedFullJudgeCostUsd, savingRate }`. `projectedFullJudgeCostUsd`는 추정값임을 화면 문구에 드러낸다.
+
+| key | 설명 | 타입 | Nullable |
+| --- | --- | --- | --- |
+| `items[].key` | 묶음 키. `version`이면 프롬프트 `versionId`(문자열), `hour`이면 시간대 시작 시각(ISO 8601) | string | Y |
+| `items[].label` | 표시 문구. `version`이면 프롬프트 버전명, `hour`이면 `key`와 같다 | string | Y |
+| `items[].traceCount` | 요청 수 | number | N |
+| `items[].generationCostUsd` | 생성 비용 합계 | number | N |
+| `items[].evaluationCostUsd` | 검사 비용 합계 | number | N |
+| `items[].stage2Count` | 2단계 채점 건수 | number | N |
+| `projectedFullJudgeCostUsd` | 1단계 결과가 있는 트레이스 전부를 2단계로 채점했다고 가정한 추정 비용 | number | Y |
+| `savingRate` | `1 − 실제 검사 비용 / projectedFullJudgeCostUsd` | number | Y |
+
+- `groupBy=version`은 프롬프트 버전으로 묶는다(대시보드 필터와 같은 축). 버전이 연결되지 않은 트레이스는 `key`·`label`이 `null`인 묶음 하나로 모은다.
+- `projectedFullJudgeCostUsd` = 기간 내 2단계 채점 1건 평균 비용 × 1단계 결과가 있는 트레이스 수. 2단계 채점이 0건이면 추정할 수 없으므로 `null`이고, 이때 `savingRate`도 `null`이다.
 
 ---
 
