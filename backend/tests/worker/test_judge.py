@@ -66,7 +66,7 @@ class ScriptedClient:
             "latency_ms": 50,
         }
 
-    def complete_with_tools(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    def complete_with_tools(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError
 
 

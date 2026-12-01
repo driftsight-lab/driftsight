@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.shared.models import Incident, Notification, QualityWindow
+from src.shared.models import AgentStep, Incident, Notification, QualityWindow
 from src.shared.models.enums import EvalLabel, IncidentStatus, NotificationStatus
 from src.shared.models.monitoring import OPEN_INCIDENT_WHERE
 
@@ -277,6 +277,101 @@ async def resolve_incident(session: AsyncSession, incident_id: uuid.UUID, at: da
     return bool(result.rowcount)  # type: ignore[attr-defined]
 
 
+# --- 원인 분석 조사 (policies.md > 3.5 · 4, api.md > 13) ---
+
+
+@dataclass(frozen=True)
+class IncidentForAgent:
+    id: uuid.UUID
+    metric: str
+    detector_name: str
+    detected_at: datetime
+    estimated_start_at: datetime | None
+
+
+_AGENT_COLUMNS = (
+    Incident.id,
+    Incident.metric,
+    Incident.detector_name,
+    Incident.detected_at,
+    Incident.estimated_start_at,
+)
+
+
+async def claim_open_incidents(session: AsyncSession, at: datetime) -> list[IncidentForAgent]:
+    """조사가 시작되지 않은 `OPEN`을 `INVESTIGATING`으로 선점한다. 이미 선점된 행은 건너뛴다."""
+    pending = (
+        select(Incident.id)
+        .where(Incident.status == IncidentStatus.OPEN.value, Incident.agent_result.is_(None))
+        .with_for_update(skip_locked=True)
+    )
+    rows = await session.execute(
+        update(Incident)
+        .where(Incident.id.in_(pending.scalar_subquery()))
+        .values(status=IncidentStatus.INVESTIGATING.value, updated_at=at)
+        .returning(*_AGENT_COLUMNS)
+    )
+    return [IncidentForAgent(**r._mapping) for r in rows.all()]
+
+
+async def stale_investigations(session: AsyncSession, before: datetime) -> list[IncidentForAgent]:
+    """`INVESTIGATING`에서 `before` 이전부터 결과 없이 머문 인시던트."""
+    rows = await session.execute(
+        select(*_AGENT_COLUMNS).where(
+            Incident.status == IncidentStatus.INVESTIGATING.value,
+            Incident.agent_result.is_(None),
+            Incident.updated_at < before,
+        )
+    )
+    return [IncidentForAgent(**r._mapping) for r in rows.all()]
+
+
+async def save_investigation(
+    session: AsyncSession,
+    incident_id: uuid.UUID,
+    *,
+    result: dict[str, Any],
+    fallback: bool,
+    top1_change_id: int | None,
+    estimated_start_at: datetime | None,
+    steps: list[dict[str, Any]],
+    at: datetime,
+) -> bool:
+    """조사 결과를 저장하고 `RESOLVED`로 닫는다. 조사 중이 아니면(자동 종료·오탐·이미 저장)
+    아무것도 쓰지 않고 `False`."""
+    current = (
+        await session.execute(
+            select(Incident.estimated_start_at)
+            .where(
+                Incident.id == incident_id,
+                Incident.status == IncidentStatus.INVESTIGATING.value,
+                Incident.agent_result.is_(None),
+            )
+            .with_for_update()
+        )
+    ).first()
+    if current is None:
+        return False
+    if steps:
+        await session.execute(
+            insert(AgentStep), [{**step, "incident_id": incident_id} for step in steps]
+        )
+    values: dict[str, Any] = {
+        "agent_result": result,
+        "agent_fallback": fallback,
+        "top1_version_change_id": top1_change_id,
+        "status": IncidentStatus.RESOLVED.value,
+        "resolved_at": at,
+        "updated_at": at,
+    }
+    if estimated_start_at is not None and (
+        current.estimated_start_at is None or estimated_start_at < current.estimated_start_at
+    ):
+        values["estimated_start_at"] = estimated_start_at
+    await session.execute(update(Incident).where(Incident.id == incident_id).values(**values))
+    return True
+
+
 # --- 알림 (erd.md > notifications, policies.md > 3.6) ---
 
 
@@ -296,30 +391,27 @@ class IncidentNotice:
     detector_config: dict[str, Any] | None
 
 
-async def incidents_for_windows(
-    session: AsyncSession, window_ids: list[int]
-) -> list[IncidentNotice]:
-    """트리거 창이 `window_ids` 중 하나인 열린 인시던트(감지 순)."""
-    if not window_ids:
-        return []
-    rows = await session.execute(
-        select(
-            Incident.id,
-            Incident.metric,
-            Incident.detector_name,
-            Incident.status,
-            Incident.detected_at,
-            QualityWindow.window_start,
-            QualityWindow.mean_score,
-            QualityWindow.hallucination_rate,
-            QualityWindow.drift_score,
-            QualityWindow.detector_config,
+async def incident_notice(session: AsyncSession, incident_id: uuid.UUID) -> IncidentNotice | None:
+    """알림 본문용 인시던트·트리거 창 값. 조사가 끝나 `RESOLVED`가 된 뒤에도 읽는다."""
+    row = (
+        await session.execute(
+            select(
+                Incident.id,
+                Incident.metric,
+                Incident.detector_name,
+                Incident.status,
+                Incident.detected_at,
+                QualityWindow.window_start,
+                QualityWindow.mean_score,
+                QualityWindow.hallucination_rate,
+                QualityWindow.drift_score,
+                QualityWindow.detector_config,
+            )
+            .join(QualityWindow, QualityWindow.id == Incident.trigger_window_id)
+            .where(Incident.id == incident_id)
         )
-        .join(QualityWindow, QualityWindow.id == Incident.trigger_window_id)
-        .where(Incident.trigger_window_id.in_(window_ids), Incident.status.in_(_OPEN))
-        .order_by(Incident.detected_at)
-    )
-    return [IncidentNotice(**r._mapping) for r in rows.all()]
+    ).first()
+    return None if row is None else IncidentNotice(**row._mapping)
 
 
 async def notification_since(session: AsyncSession, dedup_key: str, since: datetime) -> bool:

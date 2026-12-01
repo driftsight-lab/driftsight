@@ -17,7 +17,7 @@
 | `ingest` | Ingest API (FastAPI) | 8001 | ❌ | 8001 |
 | `worker` | 비동기 검사 워커 | — | ❌ | — |
 | `drift` | 드리프트 판정 모니터 | — | ❌ | — |
-| `agent` | 원인 분석 에이전트 | — | ❌ | — |
+| `agent` | 원인 분석 에이전트 (내부 조사 API) | 8004 | ❌ (내부 전용, drift만 호출) | — |
 | `console` | 관제 콘솔 백엔드 (FastAPI) | 8002 | ❌ | 8002 |
 | `frontend` | Next.js 관제 콘솔 UI | 3000 | ✅ | 3000 |
 | `prometheus` | 메트릭 수집 | 9090 | ❌ | 9091 |
@@ -26,7 +26,7 @@
     - **로컬 포트 충돌** 대응으로 기본값에서 변경됨. `.env`에서 조정 가능.
 - `ingest` , `console`
     - **`docker-compose.override.yml`** 에서만 로컬 포트 노출 (운영에서는 내부 전용).
-    - `worker`·`drift`·`agent`는 HTTP 포트가 없는 백그라운드 프로세스다.
+    - `worker`·`drift`는 HTTP 포트가 없는 백그라운드 프로세스다. `agent`는 내부 네트워크에만 8004를 연다.
 
 ---
 
@@ -71,8 +71,7 @@ notepad .env   # Windows
 
 ```bash
 # 이미지 빌드 + 백그라운드 실행
-# agent는 원인 분석 에이전트 구현 전이라 아직 기동 대상에서 뺀다
-docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker drift console frontend
+docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker drift agent console frontend
 
 # 상태 확인
 docker compose ps

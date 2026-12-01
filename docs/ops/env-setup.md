@@ -106,6 +106,7 @@ DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다�
 DRIFT_DETECTORS=fixed_threshold:quality_score,fixed_threshold:hallucination_rate   # 판정할 판정기:지표 쌍
 DRIFT_INCIDENT_DETECTOR=fixed_threshold:quality_score   # 인시던트를 만드는 1쌍 (DRIFT_DETECTORS 중 하나)
 CONSOLE_PUBLIC_URL=http://localhost:3000   # 알림 본문의 콘솔 링크 기준 주소 (브라우저에서 여는 프론트엔드 주소)
+AGENT_URL=http://agent:8004                # 원인 분석 에이전트 내부 주소 — 비우면 규칙 기반 결과로 닫는다
 
 # 🕵️ Agent (backend/src/agent/)
 
@@ -329,6 +330,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `DRIFT_DETECTORS` | `fixed_threshold:quality_score,fixed_threshold:hallucination_rate` | 판정할 `판정기:지표` 쌍 목록(쉼표 구분). 쌍마다 `quality_windows`에 1행씩 기록한다. 판정기는 `fixed_threshold`·`ks_test`·`embedding_distance`, 지표는 `quality_score`·`hallucination_rate`·`embedding_distance`. 구현체가 등록되지 않은 판정기를 넣으면 기동이 멈춘다. |
 | `DRIFT_INCIDENT_DETECTOR` | `fixed_threshold:quality_score` | 인시던트를 만드는 1쌍. `DRIFT_DETECTORS`에 있어야 한다. 나머지 쌍은 기록만 한다 (정책 3.4). |
 | `CONSOLE_PUBLIC_URL` | `http://localhost:3000` | Slack 알림 본문의 인시던트 링크(`{주소}/incidents?id=...`) 기준 주소. 알림을 받는 사람이 브라우저로 여는 프론트엔드 주소를 넣는다. |
+| `AGENT_URL` | (compose: `http://agent:8004`) | 원인 분석 에이전트 내부 조사 API 주소(api.md 13). Drift Monitor가 인시던트 조사를 맡기고 결과를 저장한 뒤 알린다. 비어 있거나 응답이 없으면 규칙 기반 결과(직전 변경 지목)로 닫는다 (정책 3.5). |
 
 **설정 판단 기준:**
 
@@ -351,7 +353,9 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `AGENT_MAX_CALLS` | `12` | — | 도구 호출 상한. 초과 시 규칙 기반 결과(`agent_fallback=true`)로 대체 (정책 3.5). |
 | `AGENT_MAX_TOKENS` | `60000` | — | 토큰 소비 상한. 초과 시 동일하게 폴백. |
 
-> Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007).
+에이전트는 채점과 같은 `LLM_JUDGE_MODEL`(중형, ADR-015)·`ANTHROPIC_API_KEY`·`LLM_BUDGET_USD`를 쓰고, 시스템 프롬프트는 `CONFIGS_DIR`의 `agent/rca-v1.md`, 단가는 `pricing/`에서 읽는다. `ANTHROPIC_API_KEY`가 비어 있으면 LLM 없이 규칙 기반 결과만 돌려준다. 에이전트 비용은 지출 한도 합계에 들어간다(정책 3.8).
+
+> Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007). 조사 결과·도구 호출 기록 저장은 Drift Monitor가 한다(api.md 13).
 `aisv_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
 > 
 

@@ -546,7 +546,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 **에러**: `UNAUTHORIZED` 401 / `INCIDENT_NOT_FOUND` 404
 
-**비고**: 조사 과정을 그대로 노출하는 것이 이 화면의 목적이다. 에이전트 결론을 사람이 검증하는 설계의 핵심이다(ADR-007).
+**비고**: 조사 과정을 그대로 노출하는 것이 이 화면의 목적이다. 에이전트 결론을 사람이 검증하는 설계의 핵심이다(ADR-007). `causeCandidates`는 `incidents.agent_result.candidates`(erd.md `incidents` 비고)를 그대로 옮긴다.
 
 ### 5.4 인시던트 상태 변경
 
@@ -968,6 +968,41 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | 버전 미등록(DB 장애로 기동)·질문 집합 파일 없음 | 503 | `INJECTION_UNAVAILABLE` |
 
 ---
+
+---
+
+## 13. 원인 분석 에이전트 (내부 전용)
+
+> Drift Monitor가 인시던트 조사를 맡기는 내부 API다. 에이전트 서비스는 읽기 전용 DB 계정만 가지므로 결과를 직접 저장하지 않고 응답으로 돌려준다. 저장·상태 전이·알림은 Drift Monitor가 한다(policies.md 3.5).
+
+### 13.1 엔드포인트 목록
+
+| Method | URL | 설명 |
+| --- | --- | --- |
+| POST | `/internal/v1/investigations` | 인시던트 1건 조사 실행 (동기) |
+| GET | `/health` | 헬스체크 |
+
+### 13.2 조사 실행
+
+| 항목 | 값 |
+| --- | --- |
+| **Method / URI** | `POST /internal/v1/investigations` |
+| **인증** | 없음 — Docker 내부 네트워크 전용(포트 미공개, policies.md 1.5) |
+| **대응 테이블** | 읽기만: `version_changes`, `versions`, `quality_windows`, `traces`, `evaluations`, `incidents` |
+| **담당** | `AI-SVC` |
+
+**요청 바디**: `{ incidentId, metric, detectorName, detectedAt, estimatedStartAt }` (시각은 ISO 8601 UTC)
+
+**응답 바디 (200)**
+
+| key | 설명 | 타입 | Nullable |
+| --- | --- | --- | --- |
+| `fallback` | 규칙 기반 결과 여부 | boolean | N |
+| `result` | `agent_result` 구조(erd.md `incidents` 비고) | object | N |
+| `steps[]` | 도구 호출 기록 `{stepNo, toolName, toolArgs, toolResult, errorMessage, inputTokens, outputTokens, createdAt}` — `agent_steps` 행과 같다 | array | N |
+
+- 상한 도달·결론 검증 실패·LLM 오류·지출 한도도 `200`과 `fallback=true`로 돌려준다. 요청 형식 오류만 `400`이다.
+- 호출자는 응답을 받지 못하면(연결 실패·타임아웃 30분) 직접 규칙 기반 결과를 만든다(`fallback_reason=agent_unavailable`·`timeout`).
 
 ## 부록
 

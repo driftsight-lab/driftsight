@@ -21,6 +21,7 @@ from src.interfaces.types import (
     LLMResponse,
     NotificationChannel,
     NotificationPayload,
+    ToolCallResponse,
     WindowStats,
 )
 
@@ -144,7 +145,7 @@ class RecordedLLMClient:
     def __init__(
         self,
         responses: Sequence[LLMResponse] = (),
-        tool_responses: Sequence[dict[str, Any]] = (),
+        tool_responses: Sequence[ToolCallResponse] = (),
     ) -> None:
         self._responses = list(responses)
         self._tool_responses = list(tool_responses)
@@ -170,7 +171,7 @@ class RecordedLLMClient:
         tools: Sequence[dict[str, Any]],
         max_tokens: int,
         timeout_sec: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> ToolCallResponse:
         self.calls.append(messages)
         if not self._tool_responses:
             raise LLMPermanentError("no recorded tool response left")

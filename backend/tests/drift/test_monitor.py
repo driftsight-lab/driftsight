@@ -8,6 +8,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from src.drift.detectors import DetectorBinding
+from src.drift.investigation import InvestigationStep
 from src.drift.main import schedule
 from src.drift.monitor import DriftMonitor, normalize, to_record
 from src.drift.settings import DriftSettings
@@ -85,8 +86,11 @@ def test_schedule_aligns_to_window_boundary() -> None:
         settle_sec=30,
     )
     scheduler = AsyncIOScheduler(timezone="UTC")
-    schedule(scheduler, monitor, settings)
-    (job,) = scheduler.get_jobs()
+    investigation = InvestigationStep(None, None, None)  # type: ignore[arg-type]
+    schedule(scheduler, monitor, investigation, settings)
+    job, sweep = scheduler.get_jobs()
+    assert isinstance(sweep.trigger, IntervalTrigger)
+    assert sweep.trigger.interval == timedelta(seconds=60) and sweep.max_instances == 1
     assert isinstance(job.trigger, IntervalTrigger)
     assert job.trigger.interval == timedelta(seconds=300)
     start = job.trigger.start_date

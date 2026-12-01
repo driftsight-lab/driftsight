@@ -153,6 +153,8 @@ services:
       # 비어 있으면 알림 없이 동작한다 (정책 3.6)
       SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY:-}
       CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}
+      # 원인 분석 조사 위임 (api.md 13). 비어 있으면 규칙 기반 결과로 닫는다 (정책 3.5)
+      AGENT_URL: ${AGENT_URL:-http://agent:8004}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # 계층 B 메트릭
       OTEL_SERVICE_NAME: drift
     mem_limit: 256m
@@ -167,9 +169,19 @@ services:
     environment:
       <<: *time-policy
       DATABASE_URL: ${AGENT_DB_DSN}           # 공통 설정 필수값 — 읽기 전용 계정 (ADR-007)
-      AGENT_DB_DSN: ${AGENT_DB_DSN}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AGENT_DB_DSN: ${AGENT_DB_DSN}           # 쓰기 계정은 받지 않는다. 저장은 drift가 한다 (api.md 13)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # 비어 있으면 규칙 기반 결과만 돌려준다
+      AGENT_PORT: 8004
+      AGENT_MAX_CALLS: ${AGENT_MAX_CALLS:-12}
+      AGENT_MAX_TOKENS: ${AGENT_MAX_TOKENS:-60000}
+      LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-claude-sonnet-5-5}   # 에이전트도 중형 모델 (ADR-015)
+      LLM_BUDGET_USD: ${LLM_BUDGET_USD:-200}
+      CONFIGS_DIR: /app/configs                # 에이전트 프롬프트(agent/)·단가표(pricing/)
       OTEL_SERVICE_NAME: agent
+    volumes:
+      - ./configs:/app/configs:ro
+    expose:
+      - "8004"                                 # 내부 네트워크 전용 — drift만 호출한다
     mem_limit: 512m
     depends_on:
       postgres:

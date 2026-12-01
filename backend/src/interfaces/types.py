@@ -6,7 +6,7 @@ Enum 값은 erd.md > 8. 코드값(DB CHECK)과 같아야 한다(tests/interfaces
 
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 
 class TokenUsage(TypedDict):
@@ -98,6 +98,26 @@ class LLMResponse(TypedDict):
     model: str  # 실제 응답한 모델 식별자
     usage: TokenUsage
     latency_ms: int
+
+
+class ToolUseResponse(TypedDict):
+    """LLMClient.complete_with_tools — 도구 호출 요청(5.6)."""
+
+    kind: Literal["tool_use"]
+    tool_name: str
+    tool_args: dict[str, Any]
+    usage: TokenUsage
+
+
+class FinalResponse(TypedDict):
+    """LLMClient.complete_with_tools — 최종 응답(5.6)."""
+
+    kind: Literal["final"]
+    text: str
+    usage: TokenUsage
+
+
+ToolCallResponse = ToolUseResponse | FinalResponse
 
 
 class NotificationPayload(TypedDict):
