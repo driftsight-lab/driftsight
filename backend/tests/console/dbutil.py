@@ -72,6 +72,11 @@ async def login(client: httpx.AsyncClient) -> httpx.Response:
     )
 
 
+# 평가자 식별자 — `{모델명}-{서빙형식}`(api.md 3.3)
+STAGE1_EVALUATOR = "lettucedetect-onnx-fp32"
+STAGE2_EVALUATOR = "claude-sonnet-5-5"
+
+
 async def add_version(session: object, kind: str, name: str) -> int:
     """`versions` 1건. 해시는 이름에서 만든다."""
     import hashlib
@@ -137,7 +142,7 @@ async def add_trace(
             Evaluation(
                 trace_pk=trace.id,
                 stage=1,
-                evaluator_key="lettucedetect-onnx-fp32",
+                evaluator_key=STAGE1_EVALUATOR,
                 score=Decimal(stage1[0]),
                 label=stage1[1],
                 routed_reason="threshold" if stage2 else "none",
@@ -151,7 +156,7 @@ async def add_trace(
             Evaluation(
                 trace_pk=trace.id,
                 stage=2,
-                evaluator_key="claude-sonnet-5-5",
+                evaluator_key=STAGE2_EVALUATOR,
                 score=Decimal(stage2[0]),
                 label=stage2[1],
                 routed_reason="threshold",
