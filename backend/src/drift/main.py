@@ -20,13 +20,29 @@ from apscheduler.triggers.interval import IntervalTrigger
 from src.drift.detectors import build_bindings
 from src.drift.incidents import IncidentStep
 from src.drift.metrics import DriftMetrics
-from src.drift.monitor import DriftMonitor
+from src.drift.monitor import AfterCommitHook, DriftMonitor
+from src.drift.notifications import NotifyStep
+from src.drift.notifier import SlackWebhookNotifier
 from src.drift.settings import DriftSettings, get_drift_settings
 from src.drift.window import window_of
 from src.sdk.metrics import setup_metrics
 from src.shared.db import get_sessionmaker, utc_now
 
 logger = logging.getLogger("src.drift")
+
+
+def build_notify(settings: DriftSettings, metrics: DriftMetrics) -> AfterCommitHook | None:
+    """품질 알림 Webhook이 없으면 알림 없이 동작한다(policies.md > 3.6)."""
+    if settings.slack_webhook_url_quality is None:
+        logger.warning("SLACK_WEBHOOK_URL_QUALITY is empty — incidents are not notified")
+        return None
+    return NotifyStep(
+        get_sessionmaker(),
+        SlackWebhookNotifier(settings.slack_webhook_url_quality.get_secret_value()),
+        cooldown_sec=settings.drift_notify_cooldown_seconds,
+        console_base_url=settings.console_public_url,
+        metrics=metrics,
+    )
 
 
 def build_monitor(settings: DriftSettings) -> DriftMonitor:
@@ -42,6 +58,7 @@ def build_monitor(settings: DriftSettings) -> DriftMonitor:
             cooldown_sec=settings.drift_incident_cooldown_seconds,
             metrics=metrics,
         ),
+        after_commit=build_notify(settings, metrics),
     )
 
 

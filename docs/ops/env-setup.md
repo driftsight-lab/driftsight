@@ -105,6 +105,7 @@ DRIFT_NOTIFY_COOLDOWN_MINUTES=30          # 동일 dedup_key 알림 재발송 �
 DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다리는 정착 지연(초)
 DRIFT_DETECTORS=fixed_threshold:quality_score,fixed_threshold:hallucination_rate   # 판정할 판정기:지표 쌍
 DRIFT_INCIDENT_DETECTOR=fixed_threshold:quality_score   # 인시던트를 만드는 1쌍 (DRIFT_DETECTORS 중 하나)
+CONSOLE_PUBLIC_URL=http://localhost:3000   # 알림 본문의 콘솔 링크 기준 주소 (브라우저에서 여는 프론트엔드 주소)
 
 # 🕵️ Agent (backend/src/agent/)
 
@@ -327,6 +328,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `DRIFT_SETTLE_SECONDS` | `30` | 창이 닫힌 뒤 판정까지 기다리는 시간(초). 창 종료 직전 요청의 1단계 검사가 끝나기를 기다린다. 창 길이보다 짧아야 한다. 1단계 처리량이 낮아 검사가 밀리면 늘린다 (정책 3.4 판정 시점). |
 | `DRIFT_DETECTORS` | `fixed_threshold:quality_score,fixed_threshold:hallucination_rate` | 판정할 `판정기:지표` 쌍 목록(쉼표 구분). 쌍마다 `quality_windows`에 1행씩 기록한다. 판정기는 `fixed_threshold`·`ks_test`·`embedding_distance`, 지표는 `quality_score`·`hallucination_rate`·`embedding_distance`. 구현체가 등록되지 않은 판정기를 넣으면 기동이 멈춘다. |
 | `DRIFT_INCIDENT_DETECTOR` | `fixed_threshold:quality_score` | 인시던트를 만드는 1쌍. `DRIFT_DETECTORS`에 있어야 한다. 나머지 쌍은 기록만 한다 (정책 3.4). |
+| `CONSOLE_PUBLIC_URL` | `http://localhost:3000` | Slack 알림 본문의 인시던트 링크(`{주소}/incidents?id=...`) 기준 주소. 알림을 받는 사람이 브라우저로 여는 프론트엔드 주소를 넣는다. |
 
 **설정 판단 기준:**
 
@@ -413,7 +415,7 @@ openssl rand -hex 32
 
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `SLACK_WEBHOOK_URL_QUALITY` | *(비어 있음)* | **필수** | 품질 드리프트 경보 채널 (`#quality`). |
+| `SLACK_WEBHOOK_URL_QUALITY` | *(비어 있음)* | **필수** | 품질 드리프트 경보 채널 (`#quality`). 비어 있으면 Drift Monitor가 경고를 남기고 알림 없이 동작한다(인시던트는 정상 생성, 정책 3.6). |
 | `SLACK_WEBHOOK_URL_OPS` | *(비어 있음)* | 권장 | 운영 이상 경보 채널 (`#ops`). 없으면 `QUALITY` URL 재사용. |
 
 > **두 채널을 반드시 분리한다.** 섞이면 시연 중 운영 경보가 품질 알림처럼 보인다 (텔레메트리 문서 7.2).

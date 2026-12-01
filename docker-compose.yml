@@ -145,7 +145,15 @@ services:
     environment:
       <<: *time-policy
       DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
-      SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY}
+      # 판정기·인시던트 대상·정착 지연 (정책 3.4, env-setup.md > Drift 판정)
+      DRIFT_THRESHOLD_RATIO: ${DRIFT_THRESHOLD_RATIO:-0.3}
+      DRIFT_SETTLE_SECONDS: ${DRIFT_SETTLE_SECONDS:-30}
+      DRIFT_DETECTORS: ${DRIFT_DETECTORS:-fixed_threshold:quality_score,fixed_threshold:hallucination_rate}
+      DRIFT_INCIDENT_DETECTOR: ${DRIFT_INCIDENT_DETECTOR:-fixed_threshold:quality_score}
+      # 비어 있으면 알림 없이 동작한다 (정책 3.6)
+      SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY:-}
+      CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # 계층 B 메트릭
       OTEL_SERVICE_NAME: drift
     mem_limit: 256m
     depends_on:

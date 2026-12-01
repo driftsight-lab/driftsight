@@ -71,8 +71,8 @@ notepad .env   # Windows
 
 ```bash
 # 이미지 빌드 + 백그라운드 실행
-# drift·agent는 판정기·에이전트 구현(S-9·S-10 범위) 전이라 아직 기동 대상에서 뺀다
-docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker console frontend
+# agent는 원인 분석 에이전트 구현 전이라 아직 기동 대상에서 뺀다
+docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker drift console frontend
 
 # 상태 확인
 docker compose ps
