@@ -97,3 +97,42 @@ jobs:
       - name: Test (model)
         working-directory: model
         run: uv run pytest -q
+  integration-test:
+    name: integration-test
+    runs-on: ubuntu-latest
+    # 통합 테스트는 PostgreSQL(pgvector)만 있으면 된다 — compose와 같은 이미지
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: aisv
+          POSTGRES_DB: aisv
+          # CI 일회용 컨테이너라 비밀번호 없이 연다(로컬·배포 DB에는 쓰지 않는다)
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aisv"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://aisv@localhost:5432/aisv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Setup Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies (backend)
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Integration test (backend)
+        working-directory: backend
+        run: uv run pytest -q -m integration
