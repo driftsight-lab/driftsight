@@ -67,7 +67,7 @@ class QualityWindow(Base):
     hallucination_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
     drift_score: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     detector_name: Mapped[str] = mapped_column(String(50))
-    detector_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    detector_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     is_drift: Mapped[bool] = mapped_column(Boolean)
     computed_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
 
@@ -105,7 +105,7 @@ class Incident(Base):
     detected_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ)
     estimated_start_at: Mapped[datetime | None] = mapped_column(TIMESTAMPTZ)
     status: Mapped[str] = mapped_column(String(20))
-    agent_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    agent_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     agent_fallback: Mapped[bool] = mapped_column(Boolean)
     top1_version_change_id: Mapped[int | None] = mapped_column(
         ForeignKey("version_changes.id", ondelete="RESTRICT")
@@ -139,7 +139,7 @@ class AgentStep(Base):
     step_no: Mapped[int] = mapped_column(SmallInteger)
     tool_name: Mapped[str] = mapped_column(String(50))
     tool_args: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    tool_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    tool_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     error_message: Mapped[str | None] = mapped_column(Text)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
