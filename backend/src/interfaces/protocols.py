@@ -18,6 +18,7 @@ from src.interfaces.types import (
     NotificationPayload,
     RoutingDecision,
     TokenUsage,
+    ToolCallResponse,
     WindowStats,
 )
 
@@ -165,12 +166,8 @@ class LLMClient(Protocol):
         tools: Sequence[dict[str, Any]],
         max_tokens: int,
         timeout_sec: int | None = None,
-    ) -> dict[str, Any]:
-        """에이전트 루프 전용. 반환 구조는 문서 5.6과 같다.
-
-        {"kind": "tool_use", "tool_name": str, "tool_args": dict, "usage": TokenUsage}
-        {"kind": "final", "text": str, "usage": TokenUsage}
-        """
+    ) -> ToolCallResponse:
+        """에이전트 루프 전용. `kind`가 "tool_use"면 도구 호출, "final"이면 최종 응답."""
         ...
 
 

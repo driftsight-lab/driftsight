@@ -141,3 +141,43 @@ def test_permanent_error_is_not_retried() -> None:
     with pytest.raises(LLMPermanentError):
         call_with_retry(bad_request, sleep=sleeps.append)
     assert sleeps == []
+
+
+TOOLS = [{"name": "search_traces", "description": "d", "input_schema": {"type": "object"}}]
+
+
+def test_tool_use_returns_first_tool_call() -> None:
+    msg = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="text", text="찾아본다"),
+            SimpleNamespace(type="tool_use", name="search_traces", input={"from": "a"}),
+            SimpleNamespace(type="tool_use", name="get_judge_feedback", input={}),
+        ],
+        model="claude-sonnet-5-5",
+        stop_reason="tool_use",
+        usage=SimpleNamespace(input_tokens=200, output_tokens=40),
+    )
+    client, fake = _client(msg)
+
+    res = client.complete_with_tools(
+        [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}], "m", TOOLS, 1024
+    )
+
+    assert fake.kwargs["tools"] == TOOLS and fake.kwargs["system"] == "S"
+    assert res == {
+        "kind": "tool_use",
+        "tool_name": "search_traces",
+        "tool_args": {"from": "a"},
+        "usage": {"input_tokens": 200, "output_tokens": 40},
+    }
+
+
+def test_tool_final_answer_and_error_mapping() -> None:
+    client, _ = _client(_message('{"candidates": []}'))
+    res = client.complete_with_tools([{"role": "user", "content": "U"}], "m", TOOLS, 1024)
+    assert res["kind"] == "final" and res["text"] == '{"candidates": []}'
+
+    with pytest.raises(LLMRateLimitError):
+        _client(_status(429))[0].complete_with_tools(
+            [{"role": "user", "content": "U"}], "m", TOOLS, 1
+        )

@@ -1,4 +1,4 @@
-"""2단계 채점용 LLM 호출 — interfaces.md > 5.6 LLMClient, policies.md > 6.1 재시도 규칙.
+"""LLM 호출(2단계 채점·원인 분석 에이전트) — interfaces.md > 5.6 LLMClient, policies.md > 6.1.
 
 - `AnthropicLLMClient`는 재시도하지 않는다. 오류를 상태 코드 기준으로 분류해 올리기만 한다
 - 재시도는 호출자가 `call_with_retry`로 한다: 429·5xx·타임아웃·연결 오류만 3회,
@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from src.interfaces.exceptions import LLMPermanentError, LLMRateLimitError, LLMTransientError
-from src.interfaces.types import LLMMessage, LLMResponse
+from src.interfaces.types import LLMMessage, LLMResponse, TokenUsage, ToolCallResponse
 
 LLM_RETRY_DELAYS_SECONDS: tuple[float, ...] = (1.0, 4.0, 16.0)
 LLM_RETRY_JITTER = 0.2
@@ -49,14 +49,9 @@ class AnthropicLLMClient:
             api_key=api_key, timeout=timeout_seconds, max_retries=0
         )
 
-    def complete(
-        self,
-        messages: Sequence[LLMMessage],
-        model: str,
-        max_tokens: int,
-        temperature: float = 0.0,
-        timeout_sec: int | None = None,
-    ) -> LLMResponse:
+    def _request(
+        self, messages: Sequence[LLMMessage], model: str, max_tokens: int, timeout_sec: int | None
+    ) -> dict[str, Any]:
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         turns = [
             {"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"
@@ -69,8 +64,10 @@ class AnthropicLLMClient:
         }
         if system:
             kwargs["system"] = system
+        return kwargs
+
+    def _create(self, kwargs: dict[str, Any]) -> Any:
         a = self._anthropic
-        started = time.monotonic()
         try:
             msg = self._client.messages.create(**kwargs)
         except a.RateLimitError as exc:
@@ -83,13 +80,30 @@ class AnthropicLLMClient:
             raise LLMPermanentError(f"HTTP {exc.status_code}") from exc
         if msg.stop_reason == "refusal":
             raise LLMPermanentError("model refused the request")
+        return msg
+
+    @staticmethod
+    def _text(msg: Any) -> str:
+        return "".join(getattr(b, "text", "") for b in msg.content if b.type == "text")
+
+    @staticmethod
+    def _usage(msg: Any) -> TokenUsage:
+        return {"input_tokens": msg.usage.input_tokens, "output_tokens": msg.usage.output_tokens}
+
+    def complete(
+        self,
+        messages: Sequence[LLMMessage],
+        model: str,
+        max_tokens: int,
+        temperature: float = 0.0,
+        timeout_sec: int | None = None,
+    ) -> LLMResponse:
+        started = time.monotonic()
+        msg = self._create(self._request(messages, model, max_tokens, timeout_sec))
         return {
-            "text": "".join(getattr(b, "text", "") for b in msg.content if b.type == "text"),
+            "text": self._text(msg),
             "model": msg.model,
-            "usage": {
-                "input_tokens": msg.usage.input_tokens,
-                "output_tokens": msg.usage.output_tokens,
-            },
+            "usage": self._usage(msg),
             "latency_ms": int((time.monotonic() - started) * 1000),
         }
 
@@ -100,6 +114,21 @@ class AnthropicLLMClient:
         tools: Sequence[dict[str, Any]],
         max_tokens: int,
         timeout_sec: int | None = None,
-    ) -> dict[str, Any]:
-        """원인 분석 에이전트 루프 구현 시 추가한다. 2단계 채점은 쓰지 않는다."""
-        raise NotImplementedError("tool calls are not used by the stage-2 judge")
+    ) -> ToolCallResponse:
+        """원인 분석 에이전트 루프 전용. 도구 호출이 여럿이면 첫 호출만 돌려준다(5.6)."""
+        kwargs = self._request(messages, model, max_tokens, timeout_sec)
+        kwargs["tools"] = [
+            {"name": t["name"], "description": t["description"], "input_schema": t["input_schema"]}
+            for t in tools
+        ]
+        msg = self._create(kwargs)
+        usage = self._usage(msg)
+        for block in msg.content:
+            if block.type == "tool_use":
+                return {
+                    "kind": "tool_use",
+                    "tool_name": block.name,
+                    "tool_args": dict(block.input or {}),
+                    "usage": usage,
+                }
+        return {"kind": "final", "text": self._text(msg), "usage": usage}
