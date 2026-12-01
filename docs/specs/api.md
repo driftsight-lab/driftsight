@@ -576,12 +576,36 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | GET | `/api/v1/routing-policy/simulation` | τ·r 격자의 정확도–비용 곡선 |
 | PUT | `/api/v1/routing-policy` | 정책 적용(쓰기) |
 
+### 6.1.1 현재 정책 조회
+
+- `GET /api/v1/routing-policy`
+- 응답: `{ threshold, sampleRate, versionId, source, changedAt, changedBy }`
+  - 워커와 같은 규칙으로 현재 정책을 고른다(policies.md 3.2). `version_changes`(kind=`routing`)의 가장 최근 변경이 가리키는 버전의 `config`(`{"threshold", "sample_rate"}`)다.
+  - 변경 이력이 없으면 기동 시 초기값(`WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`)을 돌려주고 `versionId`·`changedAt`·`changedBy`는 `null`, `source`는 `"default"`다.
+  - 이력이 있으면 `source`는 그 변경의 출처(`console`·`deploy`·`injection`), `changedBy`는 `actor`(콘솔 적용은 로그인 아이디)다.
+
 ### 6.2 정책 시뮬레이션 조회
 
 - `GET /api/v1/routing-policy/simulation` — `from`, `to`(필수), `thresholds`(기본 `0.3,0.5,0.7`), `sampleRates`(기본 `0,0.05,0.1`). 
 - 과거 1·2단계 결과를 재사용해 재계산. 실제 LLM을 다시 호출하지 않는다.
 - 응답 원소 `grid[]`: `{ threshold, sampleRate, stage2Count, estimatedCostUsd, missRate, savingRate }`, `baseline: { fullJudgeCostUsd }`, `note`.
 - 누락률은 `routedReason='sample'` 표본 기반 추정이다. 표본 비율이 0인 구간의 데이터로는 계산할 수 없어 `missRate`가 `null`일 수 있다(policies.md 3.2).
+- `thresholds`·`sampleRates`는 쉼표 구분 0.0~1.0 값 최대 10개씩이다. 범위를 벗어나면 `INVALID_ROUTING_POLICY` 422.
+
+**계산식** (기간 `[from, to)`의 1단계 결과가 있는 트레이스 N건, 트레이스별 최신 1·2단계 결과 1건씩)
+
+| 필드 | 계산 |
+| --- | --- |
+| `stage2Count` | `T + r × (N − T)` — `T`는 1단계 점수 `≥ τ`인 건수. 표본 추첨은 기댓값이다(소수 첫째 자리) |
+| `savingRate` | `1 − stage2Count / N` (2단계 호출 수 기준, 1단계 서버 비용 제외) |
+| `estimatedCostUsd` | `stage2Count × c̄` — `c̄`는 기간 안 2단계 결과의 평균 `cost_usd`. 2단계 결과가 없으면 `null` |
+| `baseline.fullJudgeCostUsd` | `N × c̄` (전수 채점 가정) |
+| `missRate` | `(1 − r) × Ĥ_low / (Ĥ_high + Ĥ_low)` |
+
+- `Ĥ_low`(점수 `< τ` 구간의 환각 추정 수) = `p̂_low × (N − T)`. `p̂_low`는 점수 `< τ`인 트레이스 중 `routedReason='sample'`로 2단계를 받은 결과의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 `missRate`는 `null`이다.
+- `Ĥ_high`(점수 `≥ τ` 구간의 환각 추정 수) = `p̂_high × T`. `p̂_high`는 점수 `≥ τ`이면서 2단계를 받은 결과(사유 무관)의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 0으로 둔다.
+- `UNVERIFIABLE`은 비율 계산에서 뺀다. 각 점수 구간 안에서는 2단계를 받은 결과가 그 구간을 대표한다고 가정한다 — 이 가정을 `note`에 싣는다.
+- `N = 0`이면 `grid`는 빈 배열이다.
 
 ### 6.3 정책 적용
 
@@ -594,6 +618,11 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | **담당** | `AI-SVC` |
 
 **요청 바디**: `{ threshold: 0.55, sampleRate: 0.05, note?: string }` — 이 적용 자체가 변경이므로 `source='console'`로 이력에 기록된다.
+
+- **이력 기록 시점은 저장(이 요청) 시점이다.** 워커는 배치마다 현재 정책을 다시 읽으므로 별도 배포 단계 없이 다음 배치부터 적용된다(policies.md 3.2, SDD 미결정 S-2 결정).
+- 버전은 `versions`(kind=`routing`, `source_path='console:routing-policy'`, `config={"threshold","sample_rate"}`)로 등록하고 `version_changes.actor`에 로그인 아이디를 남긴다.
+- `note`는 저장할 컬럼이 없어 서버 로그에만 남긴다(500자 이하).
+- 응답: `6.1.1`과 같은 형식(적용 후 현재 정책). 이력이 생겼는지는 `changedAt`으로 구분한다.
 
 **에러**: `INVALID_ROUTING_POLICY` 422
 
