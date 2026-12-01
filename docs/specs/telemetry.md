@@ -243,7 +243,7 @@ Ingest API가 DB 컬럼으로 정규화하는 속성: `app.version.*`, `app.cost
 | `app.content.contexts` | 128KB | 문서 단위로 뒤에서부터 제외하고 `app.content.contexts_truncated=true` |
 | 스팬 1개 총합 | 192KB | 초과 스팬 드롭 + 계층 B 카운터 증가 |
 
-잘린 본문은 1단계 탐지의 입력도 잘린다. api.md 3.3의 `truncated` 처리와 기준을 맞춰야 한다(미결정).
+잘린 본문은 1단계 탐지의 입력도 잘린다. 콘솔은 저장된(잘린) 본문을 그대로 보여 주고 `truncated`로 잘림 여부를 알린다. 하이라이트 오프셋은 저장된 `answer` 기준이라 탐지 입력과 항상 맞는다(api.md 3.3 본문 잘림과 1MB 제한).
 
 ### 4.4 금지 속성
 
@@ -392,7 +392,7 @@ OTel GenAI 시맨틱 컨벤션은 Development 단계라 속성 이름이 바뀔 
 
 - [ ]  OTel GenAI 시맨틱 컨벤션 리비전 확정 (담당 `AI-SVC`, 기한 SP2 9주차)
 - [ ]  본문 기록 방식 — `app.content.*` 속성 vs 규약 권장 이벤트·로그 방식 (담당 `AI-SVC`, 기한 SP3)
-- [ ]  본문 잘림 기준과 하이라이트 오프셋 정합 — telemetry 4.3의 상한과 api.md 3.3의 `truncated` 처리 기준 일치 필요 (담당 `AI-SVC`, 기한 SP2)
+- [x]  본문 잘림 기준과 하이라이트 오프셋 정합 — 결정: 4.3 상한으로 잘린 값을 저장·표시, 오프셋은 저장된 `answer` 기준(api.md 3.3)
 - [ ]  `app.content.contexts` 저장 범위 — 문서 전문 vs ID+오프셋. erd.md 미결 D-2와 같은 사안 (담당 `AI-SVC`, 기한 SP2 9주차)
 - [ ]  계층 B 트레이스 보존 여부 — 현재 메트릭만 남기고 스팬은 버린다. 워커 디버깅에 필요해지면 Tempo 도입 검토 (담당 `AI-SVC`, 기한 SP3)
 - [ ]  운영 알림 Slack 채널 분리 구성 — 품질 알림과 다른 Webhook URL 필요 (담당 `AI-SVC`, 기한 SP3)
