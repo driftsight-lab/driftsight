@@ -641,7 +641,7 @@ ADR은 수정하지 않는다. 결정이 바뀌면 새 ADR을 쓰고 이전 ADR 
 **모델·데이터:**
 
 - 모델 가중치(`.onnx`, `.safetensors`), 원본 데이터, 벡터 인덱스는 커밋하지 않는다.
-- 가중치는 HuggingFace Hub(`driftsight-lab/halludetect-*`)에 업로드하고, 재생성 명령을 `docs/ops/model-registry.md`에 기록한다.
+- 가중치는 HuggingFace Hub(`aisv-team17/halludetect-*`, 추후 `driftsight-lab`으로 변경 예정)에 업로드하고, 재생성 명령을 `docs/ops/model-registry.md`에 기록한다.
 
 **테스트 계층:**
 

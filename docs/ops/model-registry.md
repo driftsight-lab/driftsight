@@ -23,7 +23,7 @@
 | 용도 | 저장소 | 형식 | 비고 |
 | --- | --- | --- | --- |
 | 1단계 기준선·임시 모델 | `KRLabsOrg/lettucedect-base-modernbert-en-v1` (외부) | PyTorch + ONNX INT8 | 자체 모델 완성 전 1단계 구동 (ADR-027) |
-| 1단계 자체 모델 | `driftsight-lab/halludetect-{backbone}` (우리) | PyTorch + ONNX FP32 + ONNX INT8 | 과제 A 결과 |
+| 1단계 자체 모델 | `aisv-team17/halludetect-{backbone}` (우리) | PyTorch + ONNX FP32 + ONNX INT8 | 과제 A 결과 |
 | 응답 임베딩 | `sentence-transformers/all-MiniLM-L6-v2` (외부) | ONNX (CPU 서빙, ADR-023) | 384차원 |
 
 각 외부 모델의 고정 리비전은 `.env.example`에 키 이름으로, 실제 해시는 5장 표에 기록한다.
@@ -34,8 +34,9 @@
 
 ### 3.1 저장소
 
-- HF Organization: `driftsight-lab` (private), 생성 필요, 두 사람 모두 쓰기 권한
-- 이름: `driftsight-lab/halludetect-{backbone}` 예) `halludetect-modernbert-base`, `halludetect-deberta-v3-small`
+- HF Organization: `aisv-team17` (private), 생성 필요, 두 사람 모두 쓰기 권한
+- HF 계정·조직 이름과 모델 저장소 이름은 추후 `driftsight-lab`으로 변경 예정이다. 바꾸기 전까지 이 문서의 명령은 현재 이름을 쓴다.
+- 이름: `aisv-team17/halludetect-{backbone}` 예) `halludetect-modernbert-base`, `halludetect-deberta-v3-small`
 - 저장소 내 폴더 구성
 
 ```
@@ -73,10 +74,10 @@ README.md         # 모델 카드
 ### 3.5 업로드 예
 
 ```bash
-hf upload driftsight-lab/halludetect-modernbert-base ./out . \
+hf upload aisv-team17/halludetect-modernbert-base ./out . \
   --commit-message "v0.1.0: ModernBERT-base on RAGTruth (s42)"
 
-hf repos tag create driftsight-lab/halludetect-modernbert-base v0.1.0
+hf repos tag create aisv-team17/halludetect-modernbert-base v0.1.0
 ```
 
 > `huggingface_hub` 공식 CLI 명령은 `hf`. 예전 버전은 `huggingface-cli`를 썼으므로 `uv.lock`의 버전 확인 필요.
@@ -190,7 +191,7 @@ print("무결성 검증 통과")
 | --- | --- | --- | --- | --- |
 | LettuceDetect base | `KRLabsOrg/lettucedect-base-modernbert-en-v1` | `bbd77832f52f9bd87546a3924c032467921f5c34` | 2026-11-10 | 장희현 |
 | all-MiniLM-L6-v2 | `sentence-transformers/all-MiniLM-L6-v2` | `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` | 2026-11-10 | 장희현 |
-| halludetect-* | `driftsight-lab/halludetect-{backbone}` | (첫 업로드 후) |  |  |
+| halludetect-* | `aisv-team17/halludetect-{backbone}` | (첫 업로드 후) |  |  |
 
 > 리비전 없이 `main`을 받으면 1장 원칙을 위반한다. SP2 워커 구현 전에 반드시 채운다.
 > 
@@ -236,7 +237,7 @@ docker compose logs -f worker | grep "evaluator_key"
 
 ## 확인 필요 (TODO)
 
-- [ ]  HF Organization(`driftsight-lab`) 생성, 팀원 초대 — **SP2 시작 전 필수**
+- [ ]  HF Organization(`aisv-team17`) 생성, 팀원 초대 — **SP2 시작 전 필수**
 - [x]  외부 모델 리비전 고정 후 5장 표 기입 — **SP2 워커 구현 전 필수**
     - LettuceDetect base (`KRLabsOrg/lettucedect-base-modernbert-en-v1`)
     - all-MiniLM-L6-v2 (`sentence-transformers/all-MiniLM-L6-v2`)

@@ -267,7 +267,7 @@ docker compose exec console alembic upgrade head
 ```bash
 # 워커 컨테이너에서 모델 Pull (최초 1회 또는 모델 업데이트 시)
 # SP2: LettuceDetect 기준선 모델 사용 (ADR-027)
-# SP3: 자체 학습 모델로 교체 예정 (driftsight-lab/halludetect-onnx)
+# SP3: 자체 학습 모델로 교체 예정 (aisv-team17/halludetect-onnx)
 docker compose exec worker python -c "
 from huggingface_hub import snapshot_download
 snapshot_download(
