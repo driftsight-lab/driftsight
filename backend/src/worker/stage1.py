@@ -20,6 +20,7 @@ from src.shared.db import utc_now
 from src.shared.models.enums import EvalLabel
 from src.worker.embedding import embed_answers
 from src.worker.loop import ProcessedBatch
+from src.worker.metrics import WorkerMetrics
 from src.worker.queue import ClaimedJob, JobError
 from src.worker.results import (
     EmbeddingRow,
@@ -79,11 +80,13 @@ class Stage1Handler:
         detector: Detector,
         embedder: Embedder | None = None,
         route: RouteFn = no_routing,
+        metrics: WorkerMetrics | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._detector = detector
         self._embedder = embedder
         self._route = route
+        self._metrics = metrics or WorkerMetrics.create()
 
     async def process(self, jobs: Sequence[ClaimedJob]) -> ProcessedBatch:
         async with self._sessionmaker() as session:
@@ -103,6 +106,9 @@ class Stage1Handler:
         results = await asyncio.to_thread(
             self._detector.detect_batch, [to_eval_input(t) for t in ready]
         )
+        self._metrics.stage1_batch_size.record(len(ready), {"detector": self._detector.name})
+        for r in results:
+            self._metrics.job_duration.record(r["latency_ms"], {"stage": "1"})
         decisions = self._route(results)
         rows = [
             stage1_row(t.trace_pk, self._detector.name, r, d["reason"])

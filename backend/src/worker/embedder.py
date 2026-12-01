@@ -34,7 +34,9 @@ class SentenceTransformerEmbedder:
             except Exception as exc:
                 raise EmbeddingError(f"embedding model load failed: {self._name}") from exc
         self._model = model
-        dim = model.get_sentence_embedding_dimension()
+        # sentence-transformers 6.x에서 이름이 바뀌었다(이전 이름은 FutureWarning)
+        get_dim = getattr(model, "get_embedding_dimension", None)
+        dim = get_dim() if get_dim else model.get_sentence_embedding_dimension()
         if dim is None:
             raise EmbeddingError(f"embedding dimension unknown: {self._name}")
         self._dimension = int(dim)

@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import Update, select, update
+from sqlalchemy import Update, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.shared.models import EvalJob
@@ -105,6 +105,12 @@ class JobQueue:
                     await self._transition(session, job, now, status=EvalJobStatus.DONE)
                 else:
                     await _fail(session, job, error, now)
+
+    async def pending_count(self) -> int:
+        """`app.eval.queue.depth` — 대기 중인 작업 수(백오프 대기 포함)."""
+        stmt = select(func.count()).where(EvalJob.status == EvalJobStatus.PENDING)
+        async with self._sessionmaker() as session:
+            return int((await session.execute(stmt)).scalar_one())
 
     async def reclaim_stale(self, now: datetime, ttl: timedelta) -> int:
         """점유 후 `ttl`이 지난 작업을 실패 1회로 처리해 되돌린다(워커 비정상 종료 복구).

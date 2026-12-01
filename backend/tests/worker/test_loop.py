@@ -50,6 +50,9 @@ class FakeQueue:
         self.reclaims.append(ttl)
         return 0
 
+    async def pending_count(self) -> int:
+        return len(self.arrivals)
+
 
 class FakeClock:
     def __init__(self) -> None:
@@ -160,3 +163,36 @@ async def test_reclaims_stale_locks_before_each_batch() -> None:
     await _loop(queue, Handler(ProcessedBatch()), FakeClock()).run_once()
 
     assert queue.reclaims == [timedelta(minutes=5)]
+
+
+async def test_records_queue_depth_and_failed_jobs() -> None:
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+
+    from src.worker.metrics import WorkerMetrics
+
+    reader = InMemoryMetricReader()
+    metrics = WorkerMetrics.create(MeterProvider(metric_readers=[reader]).get_meter("t"))
+    queue = FakeQueue([2, 0, 0])  # FakeQueue는 남은 arrivals 수를 대기 작업 수로 돌려준다
+    loop = WorkerLoop(
+        queue,
+        Handler(RuntimeError("boom")),
+        batch_size=2,
+        batch_wait_seconds=2,
+        poll_interval_seconds=0.5,
+        stale_lock_seconds=300,
+        metrics=metrics,
+        clock=lambda: NOW,
+    )
+
+    await loop.run_once()
+
+    data = reader.get_metrics_data()
+    points = {
+        m.name: list(m.data.data_points)
+        for rm in data.resource_metrics
+        for sm in rm.scope_metrics
+        for m in sm.metrics
+    }
+    assert points["app.eval.queue.depth"][0].value == 3
+    assert points["app.eval.job.failed"][0].value == 2
