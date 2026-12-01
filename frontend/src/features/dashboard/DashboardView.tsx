@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 
 import { EmptyState, Panel } from '@/components/Panel';
+import { fetchOpenIncidents } from '@/features/incidents/data';
 import type { ApiQueryState } from '@/lib/useApiQuery';
 import { useApiQuery } from '@/lib/useApiQuery';
 
@@ -18,6 +19,7 @@ import {
   rangeOf,
 } from './data';
 import { QualityChart } from './QualityChart';
+import { RecentIncidents } from './RecentIncidents';
 import { RoutingPanel } from './RoutingPanel';
 import { SummaryCards } from './SummaryCards';
 import { VersionChanges } from './VersionChanges';
@@ -55,6 +57,9 @@ export function DashboardView() {
   const cost = useApiQuery(`cost:${period}`, () => fetchCost(rangeOf(period)));
   const changes = useApiQuery(`changes:${period}`, () => fetchVersionChanges(rangeOf(period)));
   const routing = useApiQuery(`routing:${period}`, () => fetchRoutingDistribution(rangeOf(period)));
+  const incidents = useApiQuery(`incidents:${period}`, () => fetchOpenIncidents(rangeOf(period)), {
+    pollMs: TIMESERIES_POLL_MS,
+  });
 
   return (
     <div className="space-y-6">
@@ -122,8 +127,8 @@ export function DashboardView() {
         <Panel title="2단계 라우팅 분포">
           <Loadable query={routing} render={(d) => <RoutingPanel distribution={d} />} />
         </Panel>
-        <Panel title="최근 드리프트 알림">
-          <EmptyState>인시던트 조회 기능이 연결되면 표시됩니다.</EmptyState>
+        <Panel title="최근 드리프트 알림" aside="열린 인시던트">
+          <Loadable query={incidents} render={(d) => <RecentIncidents page={d} />} />
         </Panel>
         <Panel title="주입 실험">
           <EmptyState>주입 실험 조회 기능이 연결되면 표시됩니다.</EmptyState>
