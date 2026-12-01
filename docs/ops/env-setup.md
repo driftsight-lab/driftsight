@@ -62,7 +62,8 @@ HF_HOME=/models/hf-cache          # 컨테이너 내부 캐시 경로 (볼륨 �
 # 1단계 탐지 모델 — SP2에서는 기준선(LettuceDetect), 자체 모델 완성 후 교체 (ADR-027)
 DETECTOR_REPO=KRLabsOrg/lettucedect-base-modernbert-en-v1
 DETECTOR_REVISION=                         # 필수 — 태그 또는 커밋 해시, main 사용 금지
-DETECTOR_FORMAT=onnx-int8                 # pytorch | onnx-fp32 | onnx-int8
+DETECTOR_FORMAT=onnx-fp32                 # onnx-fp32 | onnx-int8 (INT8은 AI-MDL 변환 후)
+DETECTOR_ONNX_DIR=/app/models/lettucedetect-onnx   # 워커가 읽는 ONNX 폴더 (model-registry.md 4장 2-1)
 
 # 임베딩 모델 (CPU 로컬 서빙 — Claude API 불필요)
 EMBEDDING_REPO=sentence-transformers/all-MiniLM-L6-v2
@@ -222,7 +223,8 @@ openssl rand -hex 16
 | `HF_HOME` | `/models/hf-cache` | — | 컨테이너 내부 모델 캐시 경로. 볼륨 마운트 경로와 일치해야 함. |
 | `DETECTOR_REPO` | `KRLabsOrg/lettucedect-base-modernbert-en-v1` | — | 1단계 탐지 모델 HF 레포 ID. SP2는 LettuceDetect 기준선, 자체 모델 완성 후 교체 (ADR-027). |
 | `DETECTOR_REVISION` | *(비어 있음)* | **필수** | 태그 또는 커밋 해시. **`main` 사용 금지** (model-registry.md 1장). |
-| `DETECTOR_FORMAT` | `onnx-int8` | — | 서빙 형식. `pytorch` / `onnx-fp32` / `onnx-int8` 중 선택 (ADR-023). |
+| `DETECTOR_FORMAT` | `onnx-fp32` | — | 서빙 형식. `onnx-fp32` / `onnx-int8` 중 선택 (ADR-023). INT8 모델은 `AI-MDL` 변환 후 전환. `evaluator_key`에 들어간다. |
+| `DETECTOR_ONNX_DIR` | `/app/models/lettucedetect-onnx` | — | 워커가 적재하는 ONNX 폴더(`model.onnx`·토크나이저). HF에 ONNX가 없는 기준선은 `model-registry.md` 4장 2-1 절차로 반입. |
 | `EMBEDDING_REPO` | `sentence-transformers/all-MiniLM-L6-v2` | — | 임베딩 모델 HF 레포 ID. CPU 서빙, 별도 API 비용 없음. |
 | `EMBEDDING_REVISION` | *(비어 있음)* | **필수** | 임베딩 모델 고정 리비전. `model-registry.md` 5장 표에 기입. |
 

@@ -3,6 +3,8 @@
 import os
 import socket
 from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 
@@ -15,10 +17,14 @@ class WorkerSettings(BaseAppSettings):
     worker_poll_interval_seconds: float = Field(default=2, gt=0)
     worker_concurrency: int = Field(default=4, ge=1)
     # model-registry.md > 4 · 5 — 리비전은 커밋 해시로 고정
+    detector_repo: str = "KRLabsOrg/lettucedect-base-modernbert-en-v1"
+    detector_revision: str | None = None
+    detector_format: Literal["onnx-fp32", "onnx-int8"] = "onnx-fp32"
+    detector_onnx_dir: Path = Path("/app/models/lettucedetect-onnx")
     embedding_repo: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_revision: str | None = None
 
-    @field_validator("embedding_revision", mode="before")
+    @field_validator("detector_revision", "embedding_revision", mode="before")
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         """`.env.example`의 빈 값(`EMBEDDING_REVISION=`)은 미설정으로 본다."""
