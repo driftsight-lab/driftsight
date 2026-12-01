@@ -5,17 +5,19 @@
   품질 점수 = stage 2가 있으면 그 값, 없으면 `1 − stage 1`. 1단계가 없는 트레이스는 세지 않는다.
 """
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.shared.models import QualityWindow
+from src.shared.models import Incident, QualityWindow
 from src.shared.models.enums import EvalLabel, IncidentStatus
+from src.shared.models.monitoring import OPEN_INCIDENT_WHERE
 
 _SAMPLES = text(
     """
@@ -158,3 +160,118 @@ async def insert_window(session: AsyncSession, record: WindowRecord) -> int | No
         .returning(QualityWindow.id)
     )
     return await session.scalar(stmt)
+
+
+# --- 인시던트 (erd.md > incidents, policies.md > 3.4 · 4) ---
+
+_OPEN = (IncidentStatus.OPEN.value, IncidentStatus.INVESTIGATING.value)
+
+
+@dataclass(frozen=True)
+class OpenIncident:
+    id: uuid.UUID
+    trigger_window_start: datetime
+
+
+async def open_incident(session: AsyncSession, metric: str, detector: str) -> OpenIncident | None:
+    """같은 지표·판정기로 열린(`OPEN`·`INVESTIGATING`) 인시던트. 행을 잠가 동시 종료를 막는다."""
+    row = (
+        await session.execute(
+            select(Incident.id, QualityWindow.window_start)
+            .join(QualityWindow, QualityWindow.id == Incident.trigger_window_id)
+            .where(
+                Incident.metric == metric,
+                Incident.detector_name == detector,
+                Incident.status.in_(_OPEN),
+            )
+            .with_for_update(of=Incident)
+        )
+    ).first()
+    return None if row is None else OpenIncident(row.id, row.window_start)
+
+
+async def incident_detected_since(
+    session: AsyncSession, metric: str, detector: str, since: datetime
+) -> bool:
+    """쿨다운 판단 — `since` 이후 감지된 같은 지표·판정기 인시던트가 있는가(상태 무관)."""
+    found = await session.scalar(
+        select(Incident.id)
+        .where(
+            Incident.metric == metric,
+            Incident.detector_name == detector,
+            Incident.detected_at > since,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+async def insert_incident(
+    session: AsyncSession,
+    *,
+    metric: str,
+    detector: str,
+    trigger_window_id: int,
+    detected_at: datetime,
+    estimated_start_at: datetime,
+) -> uuid.UUID | None:
+    """`OPEN` 인시던트를 만든다. 동시에 열린 같은 지표·판정기가 있으면(`uq_incidents_open_metric`)
+    `None`."""
+    incident_id = uuid.uuid4()
+    stmt = (
+        insert(Incident)
+        .values(
+            id=incident_id,
+            metric=metric,
+            detector_name=detector,
+            trigger_window_id=trigger_window_id,
+            detected_at=detected_at,
+            estimated_start_at=estimated_start_at,
+            status=IncidentStatus.OPEN.value,
+            agent_result=None,
+            agent_fallback=False,
+            top1_version_change_id=None,
+            resolved_at=None,
+            created_at=detected_at,
+            updated_at=None,
+        )
+        .on_conflict_do_nothing(
+            index_elements=["metric", "detector_name"], index_where=text(OPEN_INCIDENT_WHERE)
+        )
+        .returning(Incident.id)
+    )
+    return await session.scalar(stmt)
+
+
+async def latest_verdicts_after(
+    session: AsyncSession,
+    *,
+    metric: str,
+    detector: str,
+    window_sec: int,
+    after: datetime,
+    limit: int,
+) -> list[tuple[bool, bool]]:
+    """`after` 이후 창의 (판정됨, 저하) — 최근순. 판정됨 = `drift_score IS NOT NULL`."""
+    rows = await session.execute(
+        select(QualityWindow.drift_score.is_not(None), QualityWindow.is_drift)
+        .where(
+            QualityWindow.metric == metric,
+            QualityWindow.detector_name == detector,
+            QualityWindow.window_size_sec == window_sec,
+            QualityWindow.window_start > after,
+        )
+        .order_by(QualityWindow.window_start.desc())
+        .limit(limit)
+    )
+    return [(bool(judged), bool(drift)) for judged, drift in rows.all()]
+
+
+async def resolve_incident(session: AsyncSession, incident_id: uuid.UUID, at: datetime) -> bool:
+    """열린 인시던트를 `RESOLVED`로. 이미 닫혔으면 `False`."""
+    result = await session.execute(
+        update(Incident)
+        .where(Incident.id == incident_id, Incident.status.in_(_OPEN))
+        .values(status=IncidentStatus.RESOLVED.value, resolved_at=at, updated_at=at)
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]
