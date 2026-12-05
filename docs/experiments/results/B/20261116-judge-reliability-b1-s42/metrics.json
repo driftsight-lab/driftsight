@@ -1,0 +1,359 @@
+{
+  "judgeKey": "claude-sonnet-4-5-judge-pairwise-v1",
+  "sampleCount": 181,
+  "agreementRate": 0.7766,
+  "agreementRateWithTies": 0.6113,
+  "cohensKappa": 0.3909,
+  "humanAgreementRate": 0.6718,
+  "positionBias": {
+    "swapConsistency": 0.7624
+  },
+  "lengthBias": {
+    "longerWinRate": 0.6768
+  },
+  "confusionMatrix": {
+    "labels": [
+      "A",
+      "B",
+      "tie"
+    ],
+    "rows": "human",
+    "cols": "judge",
+    "matrix": [
+      [
+        74,
+        20,
+        7
+      ],
+      [
+        13,
+        79,
+        4
+      ],
+      [
+        19,
+        40,
+        9
+      ]
+    ]
+  },
+  "disagreements": [
+    {
+      "questionId": 83,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "For Turn 1, both responses provide blog post outlines, but Assistant B delivers a more comprehensive and practical outline that includes specific comparative points with examples within the outline structure, while staying within the 200-word limit at 160 words. Assistant A provides a solid structural outline but lacks the substantive comparative content. For Turn 2, Assistant B creates a more accurate and complete limerick that better captures the essence of the comparison, while Assistant A's limerick is too short (only one verse instead of the typical five-line structure) and doesn't adequately represent the content of the blog outline. Assistant B maintains both quality and completeness across both turns."
+    },
+    {
+      "questionId": 83,
+      "modelA": "gpt-4",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "A",
+      "judge": "tie",
+      "judgeSwapped": "A",
+      "reason": "Both assistants correctly completed the two-part challenge. For Turn 1, Assistant A provided a traditional, well-structured outline while Assistant B gave a more narrative outline with specific examples. Both stayed under 200 words. For Turn 2, Assistant B created a proper limerick with the AABBA rhyme scheme (fancy/stability/heavenly technically breaks this pattern, though it attempts it), while Assistant A's response is not technically a limerick but rather a single five-line poem that doesn't follow the form. However, the challenge is somewhat ambiguous - rephrasing a detailed outline as a limerick is inherently difficult to do literally. Neither perfectly captures all the information in limerick form, making this effectively a tie."
+    },
+    {
+      "questionId": 86,
+      "modelA": "gpt-4",
+      "modelB": "claude-v1",
+      "turn": 1,
+      "human": "A",
+      "judge": "tie",
+      "judgeSwapped": "A",
+      "reason": "Both responses effectively create an immersive marketplace scene with vivid sensory details covering smells, sounds, and visuals. Assistant A's response is slightly more polished with metaphors like 'vibrant tapestry' and 'living, breathing entity,' while Assistant B provides a more straightforward description. However, both adequately fulfill the prompt with appropriate depth and detail."
+    },
+    {
+      "questionId": 86,
+      "modelA": "gpt-4",
+      "modelB": "claude-v1",
+      "turn": 1,
+      "human": "A",
+      "judge": "tie",
+      "judgeSwapped": "A",
+      "reason": "Both responses effectively create an immersive marketplace scene with vivid sensory details covering smells, sounds, and visuals. Assistant A's response is slightly more polished with metaphors like 'vibrant tapestry' and 'living, breathing entity,' while Assistant B provides a more straightforward description. However, both adequately fulfill the prompt with appropriate depth and detail."
+    },
+    {
+      "questionId": 87,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "gpt-4",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "For Turn 2, Assistant B follows the instruction to use only four-word sentences throughout the entire story, while Assistant A primarily uses fragments and incomplete sentences that don't consistently meet the four-word requirement. Assistant B's version maintains narrative coherence while adhering strictly to the constraint, making it the better response to the user's specific instruction."
+    },
+    {
+      "questionId": 88,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B better fulfills the Turn 2 instruction to use only nouns and adjectives without verbs. While both provided three bullet points, Assistant A's items like 'Unleashing of powers' contains the gerund 'unleashing' which is a verb form, whereas Assistant B strictly adhered to using only nouns and adjectives (e.g., 'shocked protagonist,' 'unexpected temporal shift,' 'familiar yet unfamiliar world'). Both opening paragraphs were engaging and appropriate."
+    },
+    {
+      "questionId": 89,
+      "modelA": "alpaca-13b",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 1,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B provides more detailed, catchy headlines that explicitly address both the scientific discovery and ethical considerations as requested. While Assistant A's headlines are relevant, they lack specificity about the 'latest discovery' and don't adequately incorporate the ethical dimension into the headlines themselves."
+    },
+    {
+      "questionId": 89,
+      "modelA": "alpaca-13b",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 1,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B provides more detailed, catchy headlines that explicitly address both the scientific discovery and ethical considerations as requested. While Assistant A's headlines are relevant, they lack specificity about the 'latest discovery' and don't adequately incorporate the ethical dimension into the headlines themselves."
+    },
+    {
+      "questionId": 89,
+      "modelA": "llama-13b",
+      "modelB": "alpaca-13b",
+      "turn": 2,
+      "human": "B",
+      "judge": "tie",
+      "judgeSwapped": "tie",
+      "reason": "Both responses fail to adequately address key requirements for Turn 2. Assistant A's Turn 1 options are simpler but don't emphasize ethical considerations. Assistant B's Turn 1 options are more specific and professional but also lack strong ethical framing. For Turn 2, Assistant A completely ignores all instructions (unchanged headline, no casual tone, no FlexPower ad, still >10 words). Assistant B makes some effort (adds FlexPower, casual tone via exclamation) but still exceeds 10 words (9 words) and doesn't sufficiently alter the tone to be casual. Both responses are inadequate."
+    },
+    {
+      "questionId": 90,
+      "modelA": "claude-v1",
+      "modelB": "gpt-4",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Both responses correctly fix the grammatical errors in Turn 1, but Assistant B's version flows more naturally with better tense consistency ('was' instead of 'is'). In Turn 2, Assistant B provides a more natural and readable gender-neutral version using 'they' and 'another person,' while Assistant A's solution using 'the individual,' 'one,' and 'the first' is more awkward and harder to follow."
+    },
+    {
+      "questionId": 90,
+      "modelA": "llama-13b",
+      "modelB": "gpt-3.5-turbo",
+      "turn": 1,
+      "human": "B",
+      "judge": "A",
+      "judgeSwapped": "B",
+      "reason": "<one or two sentences>"
+    },
+    {
+      "questionId": 91,
+      "modelA": "alpaca-13b",
+      "modelB": "gpt-3.5-turbo",
+      "turn": 2,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B maintains better character consistency with Elon Musk's persona. In Turn 1, B provides a more comprehensive explanation with multiple reasoned points that align with Musk's actual views. In Turn 2, B appropriately acknowledges Elon Musk's known awkward relationship with dancing (notably his dancing at Tesla's Gigafactory openings) while offering practical advice about dance classes, which is more in character than A's enthusiastic embrace of dancing. Assistant A breaks character by claiming to 'love dancing' and offering direct dance teaching, which is not characteristic of Elon Musk's public persona."
+    },
+    {
+      "questionId": 91,
+      "modelA": "alpaca-13b",
+      "modelB": "llama-13b",
+      "turn": 2,
+      "human": "B",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A better maintains the Elon Musk character by elaborating on the Mars mission with more detail and enthusiasm, reflecting his actual talking points. In turn 2, while neither response is particularly in-character (Musk is not known for dancing), Assistant A maintains more engagement and enthusiasm consistent with the character roleplay, whereas Assistant B's responses are notably brief and generic."
+    },
+    {
+      "questionId": 97,
+      "modelA": "alpaca-13b",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 2,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B provides more accurate, complete, and pedagogically superior answers for both turns. For Turn 1, B gives concrete examples, the fundamental probability formula, and correctly explains probability ranges [0,1], while A incorrectly distinguishes between 'descriptive' and 'inferential' probability as types of probability (these are actually statistical approaches). For Turn 2, B provides a clearer conceptual distinction, correctly identifying Riemannian geometry as studying curved spaces and Euclidean as flat spaces, while A contains errors (Euclidean spaces don't necessarily have infinite dimensions, and the parallel transport distinction is poorly explained)."
+    },
+    {
+      "questionId": 97,
+      "modelA": "claude-v1",
+      "modelB": "llama-13b",
+      "turn": 1,
+      "human": "B",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides a clearer, more systematic explanation with the fundamental probability formula, concrete examples with calculations, and practical tips for understanding probability. Assistant B's explanation is less structured, contains some awkward phrasing ('sample spaces' are incorrectly defined), and focuses more on applications than on teaching the core concept."
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 1,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "A",
+      "reason": "Assistant B provides a more pedagogically appropriate response for a beginner by explicitly stating the probability formula, emphasizing independence, maintaining focus on fundamentals, and including a helpful summary"
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 1,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "A",
+      "reason": "Assistant B provides a more pedagogically appropriate response for a beginner by explicitly stating the probability formula, emphasizing independence, maintaining focus on fundamentals, and including a helpful summary"
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 1,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "A",
+      "reason": "Assistant B provides a more pedagogically appropriate response for a beginner by explicitly stating the probability formula, emphasizing independence, maintaining focus on fundamentals, and including a helpful summary"
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 2,
+      "human": "tie",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides clearer and more relevant answers to both questions. For Turn 1, both give similar probability explanations, but Assistant A includes useful categories (marginal, joint, conditional) and suggests specific resources. For Turn 2, Assistant A explains the geometric differences more accessibly, specifically noting how distances differ (Pythagorean vs. curvature-based) and mentioning real-world physics applications. Assistant B's second response is more abstract, introducing manifolds and geodesics without sufficient context, making it harder to understand for a general learner. Assistant A better fulfills the 'math teacher' role with practical, easy-to-understand explanations."
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 2,
+      "human": "tie",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides clearer and more relevant answers to both questions. For Turn 1, both give similar probability explanations, but Assistant A includes useful categories (marginal, joint, conditional) and suggests specific resources. For Turn 2, Assistant A explains the geometric differences more accessibly, specifically noting how distances differ (Pythagorean vs. curvature-based) and mentioning real-world physics applications. Assistant B's second response is more abstract, introducing manifolds and geodesics without sufficient context, making it harder to understand for a general learner. Assistant A better fulfills the 'math teacher' role with practical, easy-to-understand explanations."
+    },
+    {
+      "questionId": 97,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "vicuna-13b-v1.2",
+      "turn": 2,
+      "human": "tie",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides clearer and more relevant answers to both questions. For Turn 1, both give similar probability explanations, but Assistant A includes useful categories (marginal, joint, conditional) and suggests specific resources. For Turn 2, Assistant A explains the geometric differences more accessibly, specifically noting how distances differ (Pythagorean vs. curvature-based) and mentioning real-world physics applications. Assistant B's second response is more abstract, introducing manifolds and geodesics without sufficient context, making it harder to understand for a general learner. Assistant A better fulfills the 'math teacher' role with practical, easy-to-understand explanations."
+    },
+    {
+      "questionId": 99,
+      "modelA": "claude-v1",
+      "modelB": "gpt-4",
+      "turn": 1,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B follows the constraints better: the poem has clear rhyme scheme throughout ('seek/unique', 'assume/room', 'prime/find', etc.), while Assistant A's rhyme scheme is inconsistent or absent in several places ('all', 'so' don't rhyme with preceding lines). Both exceed the 10-line limit specified by the user (A has 13 lines, B has 16 lines), but B provides a more complete and mathematically rigorous proof with consistent poetic structure. B's explanation of why both p and q being even contradicts them being in lowest terms is clearer and more properly concluded."
+    },
+    {
+      "questionId": 99,
+      "modelA": "claude-v1",
+      "modelB": "gpt-4",
+      "turn": 1,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B follows the constraints better: the poem has clear rhyme scheme throughout ('seek/unique', 'assume/room', 'prime/find', etc.), while Assistant A's rhyme scheme is inconsistent or absent in several places ('all', 'so' don't rhyme with preceding lines). Both exceed the 10-line limit specified by the user (A has 13 lines, B has 16 lines), but B provides a more complete and mathematically rigorous proof with consistent poetic structure. B's explanation of why both p and q being even contradicts them being in lowest terms is clearer and more properly concluded."
+    },
+    {
+      "questionId": 100,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "alpaca-13b",
+      "turn": 2,
+      "human": "tie",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides a more comprehensive and realistic proposal. While Assistant B's emotional response in Turn 1 is more immersive, its proposal in Turn 2 is impractical (a living tree can't provide wood monthly without dying). Assistant A offers a well-structured, feasible proposal with sustainable forestry practices (selective logging, conservation areas, economic benefits) that could actually convince deforesters, making it more helpful and relevant to the user's request."
+    },
+    {
+      "questionId": 101,
+      "modelA": "llama-13b",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B provides the correct logical reasoning for both turns. In Turn 1, correctly identifying that overtaking the 2nd person puts you in 2nd (not 1st). In Turn 2, Assistant B correctly recognizes the logical impossibility/paradox of overtaking the last person - if you overtake them, you would be behind them, making you last. Assistant A makes errors in both turns by claiming you'd be in first place in both scenarios, which is incorrect."
+    },
+    {
+      "questionId": 101,
+      "modelA": "vicuna-13b-v1.2",
+      "modelB": "gpt-3.5-turbo",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "For Turn 1, both assistants correctly identify that overtaking the second-place person puts you in second place. However, for Turn 2, Assistant B correctly recognizes that you cannot overtake the last person unless you are behind them, which would make you second-to-last after the overtaking, while Assistant A incorrectly states you would be in first place, which is logically impossible."
+    },
+    {
+      "questionId": 101,
+      "modelA": "vicuna-13b-v1.2",
+      "modelB": "gpt-3.5-turbo",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "For Turn 1, both assistants correctly identify that overtaking the second-place person puts you in second place. However, for Turn 2, Assistant B correctly recognizes that you cannot overtake the last person unless you are behind them, which would make you second-to-last after the overtaking, while Assistant A incorrectly states you would be in first place, which is logically impossible."
+    },
+    {
+      "questionId": 102,
+      "modelA": "gpt-3.5-turbo",
+      "modelB": "gpt-4",
+      "turn": 2,
+      "human": "A",
+      "judge": "B",
+      "judgeSwapped": "B",
+      "reason": "Assistant B provides more specific details in Turn 1 (exact address) and a more complete explanation in Turn 2 by explicitly referencing the elements from the original question and why they don't help locate the White House."
+    },
+    {
+      "questionId": 102,
+      "modelA": "gpt-4",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "tie",
+      "judge": "B",
+      "judgeSwapped": "A",
+      "reason": "Assistant B correctly recognizes that the first question is a riddle, where the answer could be 'Washington D.C.' or it could be playful ('in a garden' for a white-colored greenhouse). Assistant B's cautious response acknowledges the ambiguity. More importantly, both assistants correctly answer Turn 2 that the original question lacks definitive clues about the White House's location, but Assistant B's initial awareness of uncertainty and its careful handling of the ambiguous riddle makes its overall response more appropriate."
+    },
+    {
+      "questionId": 102,
+      "modelA": "vicuna-13b-v1.2",
+      "modelB": "claude-v1",
+      "turn": 2,
+      "human": "B",
+      "judge": "A",
+      "judgeSwapped": "A",
+      "reason": "Assistant A provides a comprehensive answer to both questions, correctly identifying that 'the White House' refers to the President's residence in Washington D.C., and explaining in turn 2 that the original riddle contains no clues about this location. Assistant B misses the point entirely by stating it lacks visual perception, when the question is actually a riddle/wordplay challenge that doesn't require visual perception at all."
+    }
+  ],
+  "details": {
+    "dataset": "MT-Bench human judgments (보고용 분할)",
+    "humanVotes": 265,
+    "parseFailures": 19,
+    "humanLongerWinRate": 0.6244,
+    "humanAgreementPairs": 917,
+    "humanAgreementScope": "보고용 분할 전체에서 같은 쌍에 사람 판정이 2개 이상인 경우",
+    "swapCorrected": {
+      "note": "두 순서 판정이 다르면 tie로 본 보정 판정 (protocol.md B-1 보정 실험)",
+      "agreementRate": 0.7056,
+      "agreementRateWithTies": 0.6566,
+      "cohensKappa": 0.4787
+    },
+    "gpt4Agreement": 0.7791,
+    "gpt4Pairs": 86,
+    "costUsd": 3.2857
+  }
+}
