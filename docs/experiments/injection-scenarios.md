@@ -228,7 +228,7 @@ injection:             # label=1일 때만
 | ID | 제목 | 변경 유형 | 발현 유형 | 난이도 | 라벨 | 모델 파트 | 서비스 파트 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCN-000 | 정상 대조 회차 | `CONTROL` | — | — | 0 | ✅ | ✅ |
-| SCN-001 | 프롬프트 간결화 변경 | `PROMPT_CHANGE` | `OMISSION` | MEDIUM | 1 | ✅ | ✅ |
+| SCN-001 | 프롬프트 간결화 변경 | `PROMPT_CHANGE` | `HALLUCINATION` | MEDIUM | 1 | ✅ | ✅ |
 | SCN-002 | 생성 모델 교체 | `MODEL_SWAP` | `FACTUAL_ERROR` | EASY | 1 | ✅ | ✅ |
 | SCN-003 | 검색 문서 수 축소 | `RETRIEVAL_NARROW` | `OMISSION` | MEDIUM | 1 | ✅ | ✅ |
 | SCN-004 | 청크 크기 변경 | `CHUNK_CHANGE` | `PARTIAL_TRUTH` | HARD | 1 | ✅ | ✅ |
