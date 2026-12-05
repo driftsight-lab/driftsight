@@ -54,7 +54,7 @@ erDiagram
 
     versions {
         BIGINT id PK
-        VARCHAR kind "prompt, model, retrieval, judge_prompt, routing, pricing"
+        VARCHAR kind "prompt, model, retrieval, judge_prompt, routing, pricing, notification"
         VARCHAR name
         CHAR content_hash "sha256"
         JSONB config
@@ -320,7 +320,7 @@ erDiagram
 | 컬럼 | 타입 | 제약 | NULL | 기본값 | 설명 |
 | --- | --- | --- | --- | --- | --- |
 | id | BIGINT | PK, IDENTITY | N | — | 기본 키 |
-| kind | VARCHAR(30) | CHECK | N | — | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` |
+| kind | VARCHAR(30) | CHECK | N | — | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` |
 | name | VARCHAR(100) | — | N | — | 사람이 읽는 버전 이름 (예: `v1.3-terse`) |
 | content_hash | CHAR(64) | — | N | — | 설정 내용의 SHA-256. **같은 해시 = 같은 버전** |
 | source_path | VARCHAR(300) | — | Y | — | 원본 파일 경로 (`configs/prompts/qa.md`) |
@@ -339,6 +339,7 @@ erDiagram
 
 - `kind='routing'`은 콘솔에서 바꾸는 τ·표본 비율 정책이고, `kind='pricing'`은 비용 계산 단가표다. 둘 다 "변경"이므로 버전으로 다뤄 원인 후보에 포함시킨다(ADR-025).
 - `kind='judge_prompt'`는 채점자 자체의 변동과 서비스 품질 저하를 구분하기 위한 것이다.
+- `kind='notification'`은 콘솔에서 저장하는 알림 설정(api.md 7.2)이다. 변경 이력에는 남지만 품질 지표에 영향을 주지 않으므로 원인 후보에서 제외한다(policies.md 3.3). 라우팅 정책과 kind를 나눈 이유는 워커가 `routing`의 최신 변경을 정책 원본으로 읽기 때문이다(policies.md 3.2).
 - 이 테이블은 **애플리케이션이 Git 파일을 읽어서만 INSERT**한다. 사람이 직접 INSERT/UPDATE하지 않는다.
 
 #### version_changes `[IMMUTABLE]`
@@ -393,7 +394,7 @@ erDiagram
 | id | BIGINT | PK, IDENTITY | N | — | 기본 키 |
 | trace_pk | BIGINT | FK → traces.id, RESTRICT, UNIQUE | N | — | 검사 대상 트레이스 |
 | status | VARCHAR(20) | CHECK | N | — | `PENDING` / `RUNNING` / `DONE` / `FAILED` |
-| attempts | SMALLINT | CHECK >= 0 | N | — | 시도 횟수. 상한 초과 시 FAILED |
+| attempts | SMALLINT | CHECK >= 0 | N | — | 점유(시도) 횟수. 점유 시 1 증가. 재시도 3회 소진(`attempts > 3`) 후 실패하면 FAILED |
 | available_at | TIMESTAMPTZ | — | N | — | 재시도 백오프용 — 이 시각 이후에만 점유 가능 |
 | locked_at | TIMESTAMPTZ | — | Y | — | 점유 시각. stale lock 회수 기준 |
 | locked_by | VARCHAR(100) | — | Y | — | 점유한 워커 식별자 |
@@ -416,12 +417,12 @@ erDiagram
 | status | PENDING | 대기 | 트레이스 저장과 **같은 트랜잭션**에서 생성 |
 | status | RUNNING | 워커 점유 중 | `SKIP LOCKED`로 선점 |
 | status | DONE | 1·2단계 처리 완료 | `evaluations` INSERT 성공 후 |
-| status | FAILED | 재시도 상한 초과 | `attempts > MAX_ATTEMPTS` |
+| status | FAILED | 재시도 상한 초과 | `attempts > 3`인 작업이 실패, 또는 입력 검증 실패 |
 
 **비고**
 
 - `traces` INSERT와 `eval_jobs` INSERT는 반드시 한 트랜잭션이어야 한다. "저장은 됐는데 검사는 안 된" 유실 상태를 막는 것이 이 테이블의 존재 이유다(ADR-004).
-- `RUNNING` 상태로 `locked_at`이 5분을 넘긴 행은 스케줄러가 `PENDING`으로 되돌리고 `attempts`를 증가시킨다.
+- `RUNNING` 상태로 `locked_at`이 5분을 넘긴 행은 스케줄러가 실패 1회로 처리해 `PENDING`으로 되돌린다(재시도를 다 썼으면 `FAILED`). `attempts`는 점유 시 이미 증가했으므로 회수 시 바꾸지 않는다(policies.md > 4).
 
 #### evaluations `[IMMUTABLE]`
 
@@ -587,6 +588,25 @@ erDiagram
 - `top1_version_change_id`는 `agent_result`의 1순위 후보와 항상 일치해야 한다(7장 정합성 규칙).
 - `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다.
 - `agent_fallback=true`인 인시던트는 에이전트 성능 평가 모집단에서 제외한다.
+- **`agent_result` 구조** — 에이전트 결론과 규칙 기반 폴백이 같은 구조를 쓴다(api.md 5.3 `causeCandidates`의 원천).
+
+  ```json
+  {
+    "candidates": [
+      {"rank": 1, "change_id": 42, "label": "prompt: rag-qa-v1 → rag-qa-v1-terse",
+       "confidence": 0.8, "evidence": "근거 요약", "evidence_trace_ids": ["<32자 hex>"]}
+    ],
+    "summary": "조사 요약",
+    "estimated_start_at": "2026-12-01T09:00:00Z",
+    "fallback_reason": null,
+    "usage": {"calls": 5, "input_tokens": 21000, "output_tokens": 1800, "cost_usd": 0.06}
+  }
+  ```
+
+  - `candidates`는 `rank` 오름차순, 최대 5개다. `change_id`는 조사 범위 안의 `version_changes.id`만 허용하고 `label`은 그 행에서 만든다. 후보가 없으면 빈 배열이고 `top1_version_change_id`는 NULL이다.
+  - `confidence`는 0~1, 폴백이면 `null`이다. `evidence_trace_ids`는 최대 10개다.
+  - `fallback_reason`은 폴백일 때만 채운다: `max_calls` / `max_tokens` / `budget` / `invalid_conclusion` / `llm_error` / `agent_unavailable` / `timeout`.
+  - `usage.cost_usd`는 조사 1건의 LLM 비용이며 지출 한도 합계(policies.md 6.2)에 들어간다.
 
 #### agent_steps `[IMMUTABLE]`
 
@@ -870,7 +890,7 @@ DB 제약만으로 보장할 수 없거나 여러 테이블에 걸친 규칙이�
 1. `versions`는 애플리케이션이 Git 파일을 읽어서만 INSERT한다.
 2. 내용 해시가 직전 버전과 같으면 `version_changes`를 기록하지 않는다.
 3. `version_changes.from_version_id`는 같은 `kind`의 직전 버전이어야 한다.
-4. 콘솔에서 라우팅 정책이나 알림 설정을 바꾸면 반드시 `versions`(kind=`routing`) INSERT와 `version_changes`(source=`console`) INSERT가 함께 일어난다.
+4. 콘솔에서 라우팅 정책을 바꾸면 `versions`(kind=`routing`), 알림 설정을 바꾸면 `versions`(kind=`notification`) INSERT와 `version_changes`(source=`console`) INSERT가 한 트랜잭션에서 함께 일어난다. 내용 해시가 현재 버전과 같으면 둘 다 일어나지 않는다.
 
 **감시·분석**
 
@@ -898,7 +918,7 @@ DB 제약만으로 보장할 수 없거나 여러 테이블에 걸친 규칙이�
 | --- | --- | --- |
 | 트레이스 상태 | `OK` / `ERROR` | `traces.status` |
 | 스팬 종류 | `RETRIEVAL` / `PROMPT` / `LLM` / `OTHER` | `spans.kind` |
-| 버전 종류 | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` | `versions.kind`, `version_changes.kind` |
+| 버전 종류 | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` | `versions.kind`, `version_changes.kind` |
 | 변경 출처 | `deploy` / `injection` / `console` | `version_changes.source` |
 | 작업 상태 | `PENDING` / `RUNNING` / `DONE` / `FAILED` | `eval_jobs.status` |
 | 검사 단계 | `1` / `2` (SMALLINT) | `evaluations.stage` |
@@ -990,7 +1010,7 @@ CREATE TABLE versions (
     git_commit    CHAR(40),
     config        JSONB        NOT NULL,
     created_at    TIMESTAMPTZ  NOT NULL,
-    CONSTRAINT ck_versions_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing')),
+    CONSTRAINT ck_versions_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing','notification')),
     CONSTRAINT uq_versions_kind_hash UNIQUE (kind, content_hash)
 );
 CREATE INDEX idx_versions_kind_created ON versions (kind, created_at DESC);
@@ -1004,7 +1024,7 @@ CREATE TABLE version_changes (
     git_commit       CHAR(40),
     actor            VARCHAR(100),
     changed_at       TIMESTAMPTZ NOT NULL,
-    CONSTRAINT ck_version_changes_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing')),
+    CONSTRAINT ck_version_changes_kind CHECK (kind IN ('prompt','model','retrieval','judge_prompt','routing','pricing','notification')),
     CONSTRAINT ck_version_changes_source CHECK (source IN ('deploy','injection','console'))
 );
 CREATE INDEX idx_version_changes_changed_at ON version_changes (changed_at DESC);

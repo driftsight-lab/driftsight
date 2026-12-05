@@ -125,13 +125,16 @@
 | `DUPLICATE_TRACE` | 409 | 이미 수집된 `traceId` (Ingest, 멱등 처리) |
 | `UNPROCESSABLE` | 422 | 처리 불가 입력 |
 | `INVALID_ROUTING_POLICY` | 422 | τ·r이 0.0~1.0 범위를 벗어남 |
+| `INVALID_NOTIFICATION_SETTINGS` | 422 | 알림 채널·임계값·쿨다운이 허용 범위를 벗어남 |
 | `SCENARIO_NOT_FOUND` | 422 | 요청한 시나리오 정의 파일 없음 |
+| `INJECTION_RUN_NOT_FOUND` | 404 | 해당 `runId`의 주입 실험 회차 없음 |
 | `LOGIN_ATTEMPTS_EXCEEDED` | 429 | 로그인 실패 5회 → 10분 잠금 (policies.md 1.1) |
 | `RATE_LIMITED` | 429 | 요청 한도 초과 (`Retry-After` 헤더 전달) |
 | `INTERNAL_ERROR` | 500 | 서버 내부 오류 |
 | `EXTERNAL_API_ERROR` | 502 | 외부 API 호출 실패 (LLM·Slack) |
 | `EXTERNAL_API_UNAVAILABLE` | 503 | 외부 API 다운·타임아웃 |
 | `BUDGET_EXCEEDED` | 503 | LLM 지출 한도 도달 — 2단계 채점 중단 상태 |
+| `INJECTION_UNAVAILABLE` | 503 | 주입 실행기를 쓸 수 없음 — RAG 내부 실행 비활성·질문 집합 없음·RAG 응답 없음(12.3) |
 
 신규 엔드포인트 추가 시 이 표와 0.7 권한 매트릭스를 함께 갱신한다.
 
@@ -148,7 +151,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `incidents` | `metric` | `quality_score` / `hallucination_rate` / `embedding_distance` | 감지 지표 |
 | `quality_windows` | `detectorName` | `fixed_threshold` / `ks_test` / `embedding_distance` | 드리프트 판정기. interfaces.md `DriftDetectorName` Enum 값 |
 | `version_changes` | `source` | `deploy` / `injection` / `console` | 변경 출처 |
-| `versions` | `kind` | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` | 버전 종류 |
+| `versions` | `kind` | `prompt` / `model` / `retrieval` / `judge_prompt` / `routing` / `pricing` / `notification` | 버전 종류 |
 | `injection_runs` | `status` | `RUNNING` / `COMPLETED` / `ABORTED` | 실험 회차 상태 |
 | `injection_runs` | `mode` | `experiment` / `demo` | 실험용·시연용 구분 |
 | `notifications` | `status` | `PENDING` / `SENT` / `FAILED` | 알림 발송 상태 |
@@ -292,6 +295,11 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 - `avgQualityScore`는 stage 2 결과가 있으면 그 값, 없으면 `1 − stage_1_score`로 표시 레이어에서 변환한 값이다(erd.md 1장 점수 방향 원칙). stage 2는 전체의 일부이므로 프론트는 `stage2Ratio`를 함께 표시한다.
 - 표본 0건이면 평균·비율은 `null` 반환. `0`으로 채우지 않는다.
+- 집계 대상은 `traces.started_at`이 `[from, to)`에 드는 트레이스다. 평가자가 여럿이면 같은 단계에서 가장 최근 행을 쓴다.
+- `hallucinationRate` = 1단계 결과가 있는 트레이스 중 최종 라벨이 `HALLUCINATED`인 비율. 최종 라벨은 stage 2 라벨이 있으면 그 값, 없으면 stage 1 라벨이다.
+- `stage2Ratio` = 1단계 결과가 있는 트레이스 중 stage 2 결과가 있는 비율. 1단계 결과가 0건이면 `0`.
+- `evaluationCostUsd`는 집계 대상 트레이스에 딸린 `evaluations.cost_usd` 합계, `generationCostUsd`는 `traces.cost_usd` 합계다.
+- `p95LatencyMs`는 `traces.latency_ms`의 p95다. 트레이스가 0건이면 `0`.
 
 ### 2.3 품질 시계열 조회
 
@@ -324,12 +332,32 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `deferred: true`인 점은 선을 끊지 말고 **회색 점**으로 표시한다. 값이 없는 것과 저하가 아닌 것은 다르다.
 - 폴링 주기는 30초 기본. 창 길이가 5분이라 더 자주 호출해도 값이 바뀌지 않는다.
 
-**비고**: `quality_windows` 사전 집계를 읽는다. 응답 시간 제약(p95 1초) 때문에 `evaluations`를 실시간 집계하지 않는다.
+**비고**
+
+- `quality_windows` 사전 집계를 읽는다. 응답 시간 제약(p95 1초) 때문에 `evaluations`를 실시간 집계하지 않는다.
+- `detectorName`을 생략하면 `fixed_threshold` 행을 읽는다. 판정기 3종이 같은 창을 각각 기록하므로 한 번에 1종만 돌려준다.
+- `points[].value`는 `metric`별로 `quality_score` → `mean_score`, `hallucination_rate` → `hallucination_rate`, `embedding_distance` → `drift_score` 컬럼이다.
+- `points[].deferred`는 `drift_score IS NULL`로 판단한다. 표본 30건 미만·baseline 부족 창은 `drift_score`를 비워 두기 때문이다(policies.md 3.4).
+- `annotations`는 `version_changes.changed_at`이 `[from, to)`에 드는 변경이다. `label`은 `{kind}: {이전 버전명} → {새 버전명}`이고, 이전 버전이 없으면 `{kind}: {새 버전명}`이다.
 
 ### 2.4 비용 집계 조회
 
-- `GET /api/v1/metrics/cost` — `from`, `to`, `groupBy`(`version`|`hour`). 
+- `GET /api/v1/metrics/cost` — `from`, `to`(필수, 최대 90일), `groupBy`(`version`|`hour`, 기본 `version`). 
 - 응답: `{ items[], projectedFullJudgeCostUsd, savingRate }`. `projectedFullJudgeCostUsd`는 추정값임을 화면 문구에 드러낸다.
+
+| key | 설명 | 타입 | Nullable |
+| --- | --- | --- | --- |
+| `items[].key` | 묶음 키. `version`이면 프롬프트 `versionId`(문자열), `hour`이면 시간대 시작 시각(ISO 8601) | string | Y |
+| `items[].label` | 표시 문구. `version`이면 프롬프트 버전명, `hour`이면 `key`와 같다 | string | Y |
+| `items[].traceCount` | 요청 수 | number | N |
+| `items[].generationCostUsd` | 생성 비용 합계 | number | N |
+| `items[].evaluationCostUsd` | 검사 비용 합계 | number | N |
+| `items[].stage2Count` | 2단계 채점 건수 | number | N |
+| `projectedFullJudgeCostUsd` | 1단계 결과가 있는 트레이스 전부를 2단계로 채점했다고 가정한 추정 비용 | number | Y |
+| `savingRate` | `1 − 실제 검사 비용 / projectedFullJudgeCostUsd` | number | Y |
+
+- `groupBy=version`은 프롬프트 버전으로 묶는다(대시보드 필터와 같은 축). 버전이 연결되지 않은 트레이스는 `key`·`label`이 `null`인 묶음 하나로 모은다.
+- `projectedFullJudgeCostUsd` = 기간 내 2단계 채점 1건 평균 비용 × 1단계 결과가 있는 트레이스 수. 2단계 채점이 0건이면 추정할 수 없으므로 `null`이고, 이때 `savingRate`도 `null`이다.
 
 ---
 
@@ -369,7 +397,13 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `latencyMs` | 응답 지연 | number | N |
 | `versions` | `{prompt, model, retrieval}` 버전명 | object | Y |
 
-**비고**: 목록에는 본문 전문을 싣지 않는다. 응답 크기 1MB 제한(policies.md 5)을 지키기 위해 미리보기만 반환하고 전문은 상세에서 준다.
+**비고**
+
+- 목록에는 본문 전문을 싣지 않는다. 응답 크기 1MB 제한(policies.md 5)을 지키기 위해 미리보기만 반환하고 전문은 상세에서 준다.
+- 점수·라벨·라우팅 사유는 단계별 최신 평가 1건 기준이다(2.2 비고와 같다). `label`은 stage 2 라벨이 있으면 그 값, 없으면 stage 1 라벨이다. 1단계 검사 전이면 `routedReason`은 `none`이다.
+- `minScore`·`maxScore`는 1단계 점수에 적용하며 1단계 결과가 없는 트레이스는 제외된다. `routedReason`·`label` 필터도 위 기준 값에 적용한다.
+- `keyword`는 질문·응답 본문에 대한 대소문자 무시 부분 일치(`ILIKE`)다. `%`·`_`는 문자 그대로 찾는다.
+- `sort`는 `startedAt`(기본, `desc`)·`costUsd`·`latencyMs` 중 하나와 `asc`/`desc`다. 같은 값이면 `startedAt desc`로 정렬한다.
 
 ### 3.3 트레이스 상세 조회
 
@@ -387,7 +421,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `traceId` | 식별자 | string | N |
 | `question` | 질문 전문 | string | N |
 | `answer` | 응답 전문 | string | Y |
-| `contexts[]` | 검색 문맥 `{docId, score, text}` | array | Y |
+| `contexts[]` | 검색 문맥 `{docId, score, text}`. 수집 데이터에 점수가 없으면 `score`는 `null` | array | Y |
 | `status` | `OK` / `ERROR` | string | N |
 | `evaluations[].stage` | 1 또는 2 | number | N |
 | `evaluations[].evaluatorKey` | 평가자 식별자. 형식: `{모델명}-{서빙형식}`(interfaces.md `Detector.name` 참조) | string | N |
@@ -395,13 +429,14 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `evaluations[].label` | 라벨 | string | Y |
 | `evaluations[].routedReason` | 라우팅 사유 | string | N |
 | `evaluations[].reason` | 채점 이유(2단계) | string | Y |
-| `evaluations[].spans[]` | 하이라이트 구간 `{start, end, text, confidence}` | array | Y |
+| `evaluations[].spans[]` | 하이라이트 구간 `{start, end, text}`. `confidence`는 interfaces.md 결정(B)에 따라 제외 | array | Y |
 | `evaluations[].costUsd` | 검사 비용 | number | N |
 | `spans[]` | 단계별 스팬 `{name, kind, startedAt, endedAt, durationMs}` | array | Y |
 | `versions` | `{prompt, model, retrieval}` — 각 `{id, name}` | object | Y |
 | `usage` | `{inputTokens, outputTokens}` | object | N |
 | `costUsd` / `latencyMs` | 요청 비용·지연 | number | N |
 | `injectionRunId` | 주입 실험 회차 UUID | string | Y |
+| `truncated` | `{question, answer, contexts}` — 수집 단계에서 잘린 본문이 있는지 | object | N |
 
 **에러**: `INVALID_REQUEST` 400 / `UNAUTHORIZED` 401 / `TRACE_NOT_FOUND` 404
 
@@ -410,6 +445,13 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `evaluations[].spans[].start`/`end`는 **`answer` 문자열 기준 오프셋**이다. 원문을 가공(trim·치환)한 뒤 하이라이트를 적용하면 위치가 어긋난다.
 - `evaluations`는 평가자가 여럿일 수 있다(공개 모델 ↔ 자체 모델 비교, 교차 채점). 같은 `stage`에 행이 여러 개여도 화면이 깨지지 않아야 한다.
 - 2단계 결과가 없는 트레이스(`routedReason: "none"`)가 정상 다수다.
+- `truncated`의 값이 `true`이면 본문 끝에 "잘림" 표시를 붙인다. 원문을 다시 요청하는 경로는 없다.
+
+**본문 잘림과 1MB 제한**
+
+- 본문은 수집 단계(SDK)에서 telemetry.md 4.3 상한(질문 8KB·응답 32KB·문맥 128KB)으로 잘린 채 저장된다. 상세 응답은 이 저장값을 그대로 주므로 1MB를 넘지 않고, API에서 다시 자르지 않는다.
+- 잘림 여부는 `rag.request`·`rag.retrieve` 스팬의 `app.content.*_truncated` 속성에서 읽는다.
+- 1단계 탐지도 같은 잘린 `answer`를 입력으로 받으므로, 하이라이트 오프셋은 응답의 `answer`와 항상 맞는다.
 
 ---
 
@@ -425,15 +467,17 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 ### 4.2 버전 목록 조회
 
-- `GET /api/v1/versions` — `kind`(필수). 
-- 응답: 페이징, 원소 `{ versionId, kind, name, contentHash, gitCommit, createdAt, config }`. 
-- `config`는 2KB로 잘라 반환하고 `configTruncated`를 함께 준다.
+- `GET /api/v1/versions` — `kind`(필수), `page`/`size`. 최신 생성순(`createdAt desc`).
+- 응답: 페이징, 원소 `{ versionId, kind, name, contentHash, gitCommit, createdAt, config, configTruncated }`. 
+- `config`는 2KB로 잘라 반환하고 `configTruncated`를 함께 준다. JSON 직렬화 결과가 2,048바이트 이하면 `config`는 객체 그대로이고 `configTruncated: false`다. 넘으면 직렬화 문자열의 앞 2,048바이트를 문자열로 주고 `configTruncated: true`다.
 
 ### 4.3 변경 이력 조회
 
 - `GET /api/v1/version-changes` — `from`, `to`(필수), `kind`, `source`(선택). 
 - 에이전트의 `list_version_changes` 도구와 **같은 데이터**를 노출한다.
 - 응답 원소: `{ changeId, kind, source, fromVersion: {id, name}, toVersion: {id, name}, gitCommit, actor, changedAt }`
+- 응답은 페이징 없는 배열이고 최신순(`changedAt desc`)이다. MCP 도구와 같은 순서다. 기간은 최대 90일이다.
+- `fromVersion`은 첫 등록이면 `null`이다.
 
 ### 4.4 버전 비교
 
@@ -450,6 +494,18 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 **프론트 계약**: 표본 수를 숫자로 반드시 표시한다. `isSignificant: false`일 때 차이를 강조색으로 칠하지 않는다.
 
+**에러**: `INVALID_REQUEST` 400 (`kind`가 `prompt`·`model`·`retrieval`이 아님) / `INVALID_TIME_RANGE` 400 / `VERSION_NOT_FOUND` 404 (버전이 없거나 `kind`가 다름)
+
+**비고**
+
+- 트레이스에 연결되는 버전은 `prompt`·`model`·`retrieval` 3종뿐이므로 `kind`는 이 셋만 받는다.
+- 모집단은 해당 버전이 연결되고 **버전 3종이 모두 연결된** 트레이스 중 1단계 결과가 있는 것이다(policies.md 3.1). `from`·`to`를 주면 `traces.started_at`의 `[from, to)`로 좁힌다(최대 90일).
+- 점수는 2.2와 같은 품질 점수(단계별 최신 평가, stage 2 우선)다. `stdScore`는 표본 표준편차이고 표본이 2건 미만이면 `null`이다.
+- `scoreHistogram[]`은 0.1 간격 10칸의 건수다. 마지막 칸은 1.0을 포함한다.
+- `avgCostUsd`는 요청 1건당 생성 비용 + 검사 비용의 평균이다.
+- `significance`는 운영 트래픽처럼 질문이 겹치지 않는 독립 표본을 전제로 품질 점수에 Mann–Whitney U 양측 검정(α=0.05)을 쓴다(experiments/protocol.md 참고절). `testName`은 `mann_whitney_u`다.
+- 두 버전 중 하나라도 표본이 **30건 미만**이면 `pValue: null`, `isSignificant: false`, `note`에 "표본 부족으로 유의성 판단 불가"를 준다. 30건은 드리프트 판정의 최소 표본(policies.md 3.4)과 같은 값이다.
+
 ---
 
 ## 5. 인시던트
@@ -464,8 +520,10 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 ### 5.2 인시던트 목록 조회
 
-- `GET /api/v1/incidents` — `from`, `to`, `status`(다중 가능), `metric`. 
-- 응답 원소: `{ incidentId, metric, detectorName, status, detectedAt, estimatedStartAt, top1Summary, agentFallback }`.
+- `GET /api/v1/incidents` — `from`, `to`(필수, `detected_at` 기준 `[from, to)`), `status`(다중 가능 — `status=OPEN&status=INVESTIGATING`), `metric`, `page`·`size`. 정렬은 `detectedAt` 최신순 고정.
+- 응답: 0.1 페이지 형식. 원소 `{ incidentId, metric, detectorName, status, detectedAt, estimatedStartAt, resolvedAt, top1Summary, agentFallback }`.
+- `top1Summary`는 `agent_result.candidates[0].label`, 조사 전이거나 후보가 없으면 `null`.
+- **오탐 횟수**(정책 4)는 `status=DISMISSED`로 거른 `totalElements`다.
 
 ### 5.3 인시던트 상세 조회
 
@@ -488,17 +546,23 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `causeCandidates[].rank` / `.changeId` / `.label` / `.confidence` / `.evidence` / `.evidenceTraceIds[]` | 원인 후보 | — | — |
 | `investigation[].stepNo` / `.toolName` / `.toolArgs` / `.resultSummary` / `.usage` | 조사 과정 | — | — |
 | `notifications[]` | 알림 이력 `{channel, status, sentAt}` | array | Y |
+| `agentSummary` / `fallbackReason` | `agent_result.summary`·`.fallback_reason`. 조사 전이면 `null` | string | Y |
 
 **에러**: `UNAUTHORIZED` 401 / `INCIDENT_NOT_FOUND` 404
 
-**비고**: 조사 과정을 그대로 노출하는 것이 이 화면의 목적이다. 에이전트 결론을 사람이 검증하는 설계의 핵심이다(ADR-007).
+- `timeline[]`·`changes[]` 구간은 `[estimated_start_at − 2시간, (resolved_at 또는 현재) + 30분)`이다. `timeline[]`은 인시던트의 지표·판정기 창(창 길이 `DRIFT_WINDOW_MINUTES`), `value`는 2.3 `points[].value`와 같다.
+- `causeCandidates[]`는 `rank` 순, `confidence`는 규칙 기반 결과면 `null`이다.
+- `investigation[]`은 `agent_steps`의 `step_no` 순이다. `resultSummary`는 도구 결과 객체(실패 시 `null`), `errorMessage`는 실패 사유, `usage`는 `{inputTokens, outputTokens}`다.
+
+**비고**: 조사 과정을 그대로 노출하는 것이 이 화면의 목적이다. 에이전트 결론을 사람이 검증하는 설계의 핵심이다(ADR-007). `causeCandidates`는 `incidents.agent_result.candidates`(erd.md `incidents` 비고)를 그대로 옮긴다.
 
 ### 5.4 인시던트 상태 변경
 
 - `PATCH /api/v1/incidents/{incidentId}`
-- 요청: `{ status: "DISMISSED", note: string? }`. 
-- 에러: `INCIDENT_ALREADY_CLOSED` 409.
-- `UPDATE … WHERE status IN ('OPEN','INVESTIGATING')` 조건부 갱신으로 처리한다. 
+- 요청: `{ status: "DISMISSED", note: string? }`. `status`는 `DISMISSED`만 받는다(그 외 400). `note`(최대 500자)는 저장 컬럼이 없어 서버 로그에만 남긴다.
+- 응답: `{ incidentId, status, resolvedAt }` (`resolvedAt` = 처리 시각).
+- 에러: `INCIDENT_NOT_FOUND` 404 / `INCIDENT_ALREADY_CLOSED` 409.
+- `UPDATE … WHERE status IN ('OPEN','INVESTIGATING')` 조건부 갱신으로 처리한다. 조사 중에 오탐 처리되면 조사 결과는 저장하지 않고 알림도 보내지 않는다(정책 3.5·3.6). 
 - `RESOLVED`로의 수동 전이는 제공하지 않는다.
 
 ---
@@ -513,12 +577,36 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | GET | `/api/v1/routing-policy/simulation` | τ·r 격자의 정확도–비용 곡선 |
 | PUT | `/api/v1/routing-policy` | 정책 적용(쓰기) |
 
+### 6.1.1 현재 정책 조회
+
+- `GET /api/v1/routing-policy`
+- 응답: `{ threshold, sampleRate, versionId, source, changedAt, changedBy }`
+  - 워커와 같은 규칙으로 현재 정책을 고른다(policies.md 3.2). `version_changes`(kind=`routing`)의 가장 최근 변경이 가리키는 버전의 `config`(`{"threshold", "sample_rate"}`)다.
+  - 변경 이력이 없으면 기동 시 초기값(`WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`)을 돌려주고 `versionId`·`changedAt`·`changedBy`는 `null`, `source`는 `"default"`다.
+  - 이력이 있으면 `source`는 그 변경의 출처(`console`·`deploy`·`injection`), `changedBy`는 `actor`(콘솔 적용은 로그인 아이디)다.
+
 ### 6.2 정책 시뮬레이션 조회
 
 - `GET /api/v1/routing-policy/simulation` — `from`, `to`(필수), `thresholds`(기본 `0.3,0.5,0.7`), `sampleRates`(기본 `0,0.05,0.1`). 
 - 과거 1·2단계 결과를 재사용해 재계산. 실제 LLM을 다시 호출하지 않는다.
 - 응답 원소 `grid[]`: `{ threshold, sampleRate, stage2Count, estimatedCostUsd, missRate, savingRate }`, `baseline: { fullJudgeCostUsd }`, `note`.
 - 누락률은 `routedReason='sample'` 표본 기반 추정이다. 표본 비율이 0인 구간의 데이터로는 계산할 수 없어 `missRate`가 `null`일 수 있다(policies.md 3.2).
+- `thresholds`·`sampleRates`는 쉼표 구분 0.0~1.0 값 최대 10개씩이다. 범위를 벗어나면 `INVALID_ROUTING_POLICY` 422.
+
+**계산식** (기간 `[from, to)`의 1단계 결과가 있는 트레이스 N건, 트레이스별 최신 1·2단계 결과 1건씩)
+
+| 필드 | 계산 |
+| --- | --- |
+| `stage2Count` | `T + r × (N − T)` — `T`는 1단계 점수 `≥ τ`인 건수. 표본 추첨은 기댓값이다(소수 첫째 자리) |
+| `savingRate` | `1 − stage2Count / N` (2단계 호출 수 기준, 1단계 서버 비용 제외) |
+| `estimatedCostUsd` | `stage2Count × c̄` — `c̄`는 기간 안 2단계 결과의 평균 `cost_usd`. 2단계 결과가 없으면 `null` |
+| `baseline.fullJudgeCostUsd` | `N × c̄` (전수 채점 가정) |
+| `missRate` | `(1 − r) × Ĥ_low / (Ĥ_high + Ĥ_low)` |
+
+- `Ĥ_low`(점수 `< τ` 구간의 환각 추정 수) = `p̂_low × (N − T)`. `p̂_low`는 점수 `< τ`인 트레이스 중 `routedReason='sample'`로 2단계를 받은 결과의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 `missRate`는 `null`이다.
+- `Ĥ_high`(점수 `≥ τ` 구간의 환각 추정 수) = `p̂_high × T`. `p̂_high`는 점수 `≥ τ`이면서 2단계를 받은 결과(사유 무관)의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 0으로 둔다.
+- `UNVERIFIABLE`은 비율 계산에서 뺀다. 각 점수 구간 안에서는 2단계를 받은 결과가 그 구간을 대표한다고 가정한다 — 이 가정을 `note`에 싣는다.
+- `N = 0`이면 `grid`는 빈 배열이다.
 
 ### 6.3 정책 적용
 
@@ -531,6 +619,11 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | **담당** | `AI-SVC` |
 
 **요청 바디**: `{ threshold: 0.55, sampleRate: 0.05, note?: string }` — 이 적용 자체가 변경이므로 `source='console'`로 이력에 기록된다.
+
+- **이력 기록 시점은 저장(이 요청) 시점이다.** 워커는 배치마다 현재 정책을 다시 읽으므로 별도 배포 단계 없이 다음 배치부터 적용된다(policies.md 3.2, SDD 미결정 S-2 결정).
+- 버전은 `versions`(kind=`routing`, `source_path='console:routing-policy'`, `config={"threshold","sample_rate"}`)로 등록하고 `version_changes.actor`에 로그인 아이디를 남긴다.
+- `note`는 저장할 컬럼이 없어 서버 로그에만 남긴다(500자 이하).
+- 응답: `6.1.1`과 같은 형식(적용 후 현재 정책). 이력이 생겼는지는 `changedAt`으로 구분한다.
 
 **에러**: `INVALID_ROUTING_POLICY` 422
 
@@ -555,12 +648,19 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `PUT /api/v1/notification-settings` — `{ channel, enabled, scoreThreshold?, costThresholdUsd?, cooldownMinutes?(5~1440, 기본 30) }`. 
 - 내용 해시가 같으면 이력을 만들지 않는다.
 - 쿨다운 최소 5분: 불변식 "쿨다운 ≥ 드리프트 판정 창" 때문이다(policies.md 2.2). 5분 미만은 422로 거부한다.
+- `channel`은 `slack`만 받는다. `scoreThreshold`는 0.0~1.0, `costThresholdUsd`는 0 이상이다. 범위를 벗어나면 `INVALID_NOTIFICATION_SETTINGS` 422.
+- 저장은 `versions`(kind=`notification`, `source_path='console:notification-settings'`, `config={channel, enabled, scoreThreshold, costThresholdUsd, cooldownMinutes}`)와 `version_changes`(source=`console`, `actor`=로그인 아이디)를 한 트랜잭션으로 남긴다. 생략한 선택 필드는 `null`(쿨다운은 30)로 저장한다.
+- Drift Monitor가 `enabled`·`cooldownMinutes`를 알림 발송에 쓴다(policies.md 3.6). `scoreThreshold`·`costThresholdUsd`는 저장만 한다.
+- 응답과 `GET /api/v1/notification-settings` 응답: `{ channel, enabled, scoreThreshold, costThresholdUsd, cooldownMinutes, webhookConfigured, versionId, changedAt, changedBy }`
+  - 저장 이력이 없으면 `enabled: true`, 쿨다운은 `DRIFT_NOTIFY_COOLDOWN_MINUTES`, `versionId`·`changedAt`·`changedBy`는 `null`이다.
+  - `webhookConfigured`는 품질 알림 Webhook이 설정됐는지만 알린다. URL은 응답에 싣지 않는다(ADR-021).
 
 ### 7.3 Slack 메시지 미리보기
 
 - `POST /api/v1/notification-settings/preview` — Rate Limit 20회/분. 
 - **외부 호출 없이** 서버 내부 렌더링만 수행한다. 미리보기와 실제 발송이 같은 렌더링 코드를 쓴다(policies.md 3.6).
-- 응답: `{ title, summary, causeCandidate, evidence, consoleUrl, rendered }`
+- 요청 바디는 없다. 가장 최근 인시던트로 본문을 만들고, 인시던트가 없으면 예시 값으로 만든다. 원인 후보는 그 인시던트의 조사 결과 1순위다.
+- 응답: `{ title, summary, causeCandidate, evidence, consoleUrl, rendered, sample }` — `rendered`는 Slack에 보낼 `text` 원문, `sample`은 예시 값으로 만들었는지 여부다.
 
 ---
 
@@ -576,9 +676,21 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 ### 8.2 채점자 신뢰도 조회
 
 - `GET /api/v1/experiments/judge-reliability` — `judgeKey`(선택), `runId`(선택).
-- 응답: `{ judgeKey, sampleCount, agreementRate, agreementRateWithTies, cohensKappa, humanAgreementRate, positionBias: {swapConsistency}, lengthBias: {longerWinRate}, confusionMatrix, disagreements[] }`
+- 응답: `{ runId, judgeKey, sampleCount, agreementRate, agreementRateWithTies, cohensKappa, humanAgreementRate, positionBias: {swapConsistency}, lengthBias: {longerWinRate}, confusionMatrix, disagreements[] }`
+  - `confusionMatrix`: `{ labels: ["A","B","tie"], rows: "human", cols: "judge", matrix: number[][] }` — `matrix[사람 판정][채점자 판정]` 건수.
+  - `disagreements[]` 원소: `{ questionId, modelA, modelB, turn, human, judge, judgeSwapped, reason }` — `judgeSwapped`는 두 답변 순서를 바꿔 다시 채점한 판정.
+  - 비율 필드는 계산할 수 없으면 `null`이다.
 - **프론트 계약**: `agreementRate`를 단독으로 크게 띄우지 않는다. `humanAgreementRate`와 나란히 표시해야 수치의 의미가 산다.
-- 데이터가 없으면 404가 아니라 `sampleCount: 0`으로 반환하고 화면은 "실험 전" 상태를 표시한다.
+- 데이터가 없으면 404가 아니라 `sampleCount: 0`으로 반환하고 화면은 "실험 전" 상태를 표시한다. 이때 `runId`와 지표는 `null`, `disagreements`는 `[]`다.
+
+**저장 위치 (결과 JSON 파일)**
+
+- 실험 지표는 DB 테이블이 아니라 실험 결과 파일(`metrics.json`)에 있고, API가 파일을 읽는다. 실험 스크립트 출력이 이미 이 응답 형식이라 변환 단계를 두지 않는다.
+- 결과 디렉터리는 `docs/experiments/results/`(콘솔 설정 `EXPERIMENT_RESULTS_DIR`)이고, 구조는 `protocol.md` > 0.3 저장 경로를 따른다.
+- 채점자 신뢰도 회차는 `B/{YYYYMMDD}-judge-reliability-{실험명}-s{seed}/metrics.json`이다. 디렉터리 이름이 `runId`다.
+- `runId`가 없으면 `runId` 내림차순(날짜 최신)으로 첫 회차를 고르고, `judgeKey`가 있으면 그 키의 회차 중에서 고른다.
+- `runId`는 위 이름 형식만 받는다. 형식이 다르거나 없는 회차는 결과 없음(`sampleCount: 0`)과 같다.
+- 응답에 필요한 필드가 없는 파일은 건너뛰고 서버 로그에 남긴다. 파일의 그 밖의 필드(`details` 등)는 응답에 싣지 않는다.
 
 ---
 
@@ -611,20 +723,26 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | `scenarioId` | 시나리오 식별자 | string | Y | `SCN-{3자리}` 형식. `configs/scenarios/` 내 파일과 일치 |
 | `mode` | 실행 모드 | string | Y | `experiment` / `demo` |
 | `seed` | 랜덤 시드 | number | N | 미지정 시 시나리오 기본값 |
-| `immediate` | 즉시 주입 여부 | boolean | N | `true`면 `at_minute` 무시. 시연용(`demo`)에서만 사용 |
+| `immediate` | 즉시 주입 여부 | boolean | N | 기본 `false`. `true`면 `at_minute` 무시하고 모든 이벤트를 회차 시작 시각에 예정. `mode='experiment'`와 함께 오면 `400 INVALID_REQUEST`(`field: immediate`) |
 
 ```json
 // 요청 예시
 { "scenarioId": "SCN-001", "mode": "demo", "seed": 42, "immediate": true }
 ```
 
-**응답 바디**: `{ runId, scenarioId, mode, status: "RUNNING", startedAt, plannedEvents[] }`
+**응답 바디**: `{ runId, scenarioId, mode, status: "RUNNING", startedAt, plannedEvents[] }` — `plannedEvents[]` 원소는 `{ plannedAt, change, isDecoy }`
 
 **상태 코드**: `202` (완료까지 수십 분 걸리므로 즉시 반환)
 
-**에러**: `INVALID_REQUEST` 400 / `SCENARIO_NOT_FOUND` 422 / `INJECTION_ALREADY_RUNNING` 409
+**에러**: `INVALID_REQUEST` 400 / `SCENARIO_NOT_FOUND` 422 / `INJECTION_ALREADY_RUNNING` 409 / `INJECTION_UNAVAILABLE` 503
 
-**동시성 보장**: `injection_runs`에 `status='RUNNING'`인 행이 있으면 409. 같은 `Idempotency-Key`로 60초 내 재요청하면 기존 `runId`를 반환한다.
+- `Idempotency-Key` 누락·UUID 형식 아님 → 400 (`field: Idempotency-Key`).
+- 시나리오 파일이 검증 규칙(injection-scenarios.md 4.2)을 어기면 400. `details[]`는 `{ field: "scenario", reason }`로 위반 사유를 모두 담는다.
+- 회차 행을 기록한 뒤 RAG 내부 실행(12.3)이 실패하면 회차를 `ABORTED`로 닫고 503 `INJECTION_UNAVAILABLE`(RAG가 409를 돌려주면 409 `INJECTION_ALREADY_RUNNING`).
+
+**동시성 보장**: `injection_runs`에 `status='RUNNING'`인 행이 있으면 409. 검사와 INSERT는 트랜잭션 advisory lock 안에서 해 동시에 두 요청이 와도 한 건만 만든다(test-plan 8.2-9). 같은 사용자가 같은 `Idempotency-Key`로 60초 내 재요청하면 처음 응답(같은 `runId`)을 다시 돌려준다 — 키는 콘솔 프로세스 메모리에 둔다(서버 1대, policies.md 1.1과 같은 이유).
+
+**처리 흐름**: 시나리오 검증 → 회차(`RUNNING`)·예정 이벤트(`planned_at = startedAt + at_minute`, `applied_at` NULL) 커밋 → RAG `POST /internal/v1/injections/{runId}`(12.3) → `202`.
 
 **프론트 계약**
 
@@ -632,10 +750,23 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - 시연에서는 `immediate: true`로 호출. 실험(`experiment`)에서는 쓰지 않는다 — 탐지 지연 측정이 왜곡된다.
 - `mode='demo'` 회차는 실험 지표 집계에서 제외된다(policies.md 9.2).
 
+### 9.1-1 시나리오 목록 조회
+
+- `GET /api/v1/injections/scenarios` — `configs/scenarios/`의 시나리오 파일 전체(시나리오 id 순).
+- 응답 `data[]` 원소: `{ scenarioId, title, label, seed, traffic: { questionSet, rps, durationMin }, eventCount, valid, errors[], warnings[] }`.
+  - 검증 규칙(injection-scenarios.md 4.2) 위반 파일도 `valid: false`와 `errors[]`로 보여준다. 실행 버튼은 `valid: true`일 때만 연다.
+  - 디코이 여부·변경 내용은 목록에 싣지 않는다 — 시연 화면에서 정답이 먼저 보이지 않게 한다.
+
+### 9.1-2 회차 목록 조회
+
+- `GET /api/v1/injections?scenarioId=&mode=&status=&page=&size=` — 페이징 응답, `startedAt` 최신순.
+- `content[]` 원소: `{ runId, scenarioId, mode, status, seed, startedAt, endedAt }`.
+
 ### 9.3 회차 상세 조회
 
-- `GET /api/v1/injections/{runId}`
--응답: `{ runId, scenarioId, scenarioHash, seed, mode, status, baseline, traffic, startedAt, endedAt, events[] }`. 
+- `GET /api/v1/injections/{runId}` — 없으면 404 `INJECTION_RUN_NOT_FOUND`.
+- 응답: `{ runId, scenarioId, scenarioHash, seed, mode, status, baseline, traffic, startedAt, endedAt, events[] }`.
+  - `baseline`은 `{ prompt, model, topK, chunkSize }`, `traffic`은 `{ questionSet, rps, durationMin }`(저장은 YAML 키 그대로, 응답만 camelCase).
 - `events[]` 원소: `{ plannedAt, appliedAt, change, isDecoy, changeId }`. 
   - `isDecoy: true` 이벤트는 시연 중 화면에서 숨긴다.
 
@@ -728,7 +859,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
     "properties": {
       "from": { "type": "string", "description": "시작 시각 (ISO 8601 UTC)" },
       "to":   { "type": "string", "description": "종료 시각 (ISO 8601 UTC)" },
-      "kind": { "type": "string", "enum": ["prompt","model","retrieval","judge_prompt","routing","pricing"] }
+      "kind": { "type": "string", "enum": ["prompt","model","retrieval","judge_prompt","routing","pricing","notification"] }
     },
     "required": ["from", "to"]
   }
@@ -773,17 +904,59 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 }
 ```
 
+```json
+{
+  "name": "get_quality_timeseries",
+  "description": "지표의 5분 창 품질 시계열을 판정 결과와 함께 반환한다.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "metric":       { "type": "string", "enum": ["quality_score","hallucination_rate","embedding_distance"] },
+      "from":         { "type": "string" },
+      "to":           { "type": "string" },
+      "detectorName": { "type": "string", "enum": ["fixed_threshold","ks_test","embedding_distance"],
+                        "description": "생략하면 조사 중인 인시던트의 판정기" }
+    },
+    "required": ["metric", "from", "to"]
+  }
+}
+```
+
+```json
+{
+  "name": "get_judge_feedback",
+  "description": "트레이스 1건의 1·2단계 검사 결과(점수·라벨·채점 이유·환각 구간)를 반환한다.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "traceId": { "type": "string", "description": "32자 hex 트레이스 ID" }
+    },
+    "required": ["traceId"]
+  }
+}
+```
+
+**도구별 반환 형식** — Console API 응답 조립을 그대로 쓴다.
+
+| 도구 | 반환 |
+| --- | --- |
+| `list_version_changes` | `{ changes: [4.3 응답 원소] }` |
+| `get_quality_timeseries` | `{ metric, detectorName, windowSizeSec, points: [2.3 `points[]` 원소] }` |
+| `compare_versions` | 4.4 응답. `from`·`to`를 생략하면 조회 범위 전체 |
+| `search_traces` | `{ traces: [3.2 응답 원소 + questionPreview·answerPreview 300자] }`. `versionId`는 종류(prompt·model·retrieval)를 버전 행에서 찾아 그 열로 거른다 |
+| `get_judge_feedback` | `{ traceId, startedAt, questionPreview, answerPreview, evaluations: [3.3 `evaluations[]` 원소] }` |
+
 ### 11.3 공통 제약
 
 | 항목 | 규칙 |
 | --- | --- |
 | 권한 | DB read-only 계정. `INSERT`/`UPDATE`/`DELETE` 시도 시 DB가 거부 |
-| 조회 범위 | `estimated_start_at` 기준 직전 24시간으로 제한 (policies.md 3.5) |
-| 결과 크기 | 도구 1회 호출의 반환 크기 상한 32KB. 초과 시 잘라내고 `truncated: true` |
+| 조회 범위 | `[estimated_start_at − 24시간, 조사 시작 시각)`으로 제한 (policies.md 3.5). 요청 기간이 범위를 벗어나면 범위 안으로 잘라 조회하고 결과에 `scope`(실제 조회 기간)를 붙인다. 범위와 겹치지 않거나 범위 밖 트레이스를 지정하면 오류 |
+| 결과 크기 | 도구 1회 호출의 반환 크기 상한 32KB(UTF-8 직렬화 기준). 초과 시 목록 뒤쪽 원소부터 빼고 `truncated: true` |
 | 본문 길이 | `search_traces`의 질문·응답은 300자로 자른다 |
 | 호출 한도 | 조사 1건당 12회 / 토큰 60,000 (policies.md 2.1). 초과 시 규칙 기반 폴백 |
 | 기록 | 모든 호출은 `agent_steps`에 순서대로 저장. 화면에 보이지 않는 조사 단계는 존재하지 않는다 |
-| 오류 처리 | 도구 오류는 예외로 올리지 않고 `{ "error": "..." }` 반환 |
+| 오류 처리 | 도구 오류(입력 검증 실패·범위 밖·대상 없음·DB 오류)는 예외로 올리지 않고 `{ "error": "..." }` 반환 |
 
 ---
 
@@ -796,6 +969,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 | Method | URL | 설명 |
 | --- | --- | --- |
 | POST | `/chat` | 질문 1건에 대해 검색 → 프롬프트 조립 → 생성 |
+| POST | `/internal/v1/injections/{runId}` | 주입 회차 실행 시작 (콘솔 전용, 12.3) |
 
 ### 12.2 질의
 
@@ -825,7 +999,67 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - 오류 본문에는 코드만 담고 내부 예외 메시지는 넣지 않는다(policies.md 6.3).
 - DB·Collector 장애는 응답을 막지 않는다. 버전 등록이나 코퍼스 검색이 불가하면 버전 id 없이, 문맥 없이 응답한다(policies.md 6.2).
 
+### 12.3 주입 회차 실행 시작 (내부)
+
+| 항목 | 값 |
+| --- | --- |
+| **Method / URI** | `POST /internal/v1/injections/{runId}` |
+| **인증** | `X-Internal-Token` 헤더 = `RAG_INTERNAL_TOKEN`. 변수가 비어 있으면 엔드포인트를 열지 않는다(404) |
+| **호출자** | 콘솔 `POST /api/v1/injections`(9.2)만 호출한다 |
+| **대응 테이블** | `injection_runs`, `injection_events`, `versions`, `version_changes` |
+| **담당** | `AI-SVC` |
+
+- 콘솔이 `RUNNING` 회차 행과 예정 이벤트 행을 먼저 만들고 이 엔드포인트를 호출한다. 런타임 설정 교체 대상이 RAG 프로세스 메모리라서 실행은 RAG 안에서 한다(ADR-026).
+- 요청 바디 없음. 응답 `202 { "runId", "status": "RUNNING" }` — 회차는 백그라운드로 진행된다.
+- 실행 중에는 트래픽 생성기가 시드 순서대로 질문을 보내고(`app.injection.run_id` 부착), 예정 시각마다 설정을 교체해 `version_changes(source=injection)`와 `injection_events.applied_at`을 한 트랜잭션에 기록한다. 끝나면 배포 설정으로 되돌린다.
+- RAG가 회차 도중 종료되면 다음 기동 때 남은 `RUNNING` 회차를 `ABORTED`로 닫는다.
+
+**오류**
+
+| 상황 | HTTP | `error` |
+| --- | --- | --- |
+| `RAG_INTERNAL_TOKEN` 미설정 | 404 | `NOT_FOUND` |
+| 토큰 누락·불일치 | 401 | `UNAUTHORIZED` |
+| 회차가 없거나 `RUNNING`이 아님 | 404 | `INJECTION_RUN_NOT_FOUND` |
+| 이 RAG에서 다른 회차가 실행 중 | 409 | `INJECTION_ALREADY_RUNNING` |
+| 버전 미등록(DB 장애로 기동)·질문 집합 파일 없음 | 503 | `INJECTION_UNAVAILABLE` |
+
 ---
+
+---
+
+## 13. 원인 분석 에이전트 (내부 전용)
+
+> Drift Monitor가 인시던트 조사를 맡기는 내부 API다. 에이전트 서비스는 읽기 전용 DB 계정만 가지므로 결과를 직접 저장하지 않고 응답으로 돌려준다. 저장·상태 전이·알림은 Drift Monitor가 한다(policies.md 3.5).
+
+### 13.1 엔드포인트 목록
+
+| Method | URL | 설명 |
+| --- | --- | --- |
+| POST | `/internal/v1/investigations` | 인시던트 1건 조사 실행 (동기) |
+| GET | `/health` | 헬스체크 |
+
+### 13.2 조사 실행
+
+| 항목 | 값 |
+| --- | --- |
+| **Method / URI** | `POST /internal/v1/investigations` |
+| **인증** | 없음 — Docker 내부 네트워크 전용(포트 미공개, policies.md 1.5) |
+| **대응 테이블** | 읽기만: `version_changes`, `versions`, `quality_windows`, `traces`, `evaluations`, `incidents` |
+| **담당** | `AI-SVC` |
+
+**요청 바디**: `{ incidentId, metric, detectorName, detectedAt, estimatedStartAt }` (시각은 ISO 8601 UTC)
+
+**응답 바디 (200)**
+
+| key | 설명 | 타입 | Nullable |
+| --- | --- | --- | --- |
+| `fallback` | 규칙 기반 결과 여부 | boolean | N |
+| `result` | `agent_result` 구조(erd.md `incidents` 비고) | object | N |
+| `steps[]` | 도구 호출 기록 `{stepNo, toolName, toolArgs, toolResult, errorMessage, inputTokens, outputTokens, createdAt}` — `agent_steps` 행과 같다 | array | N |
+
+- 상한 도달·결론 검증 실패·LLM 오류·지출 한도도 `200`과 `fallback=true`로 돌려준다. 요청 형식 오류만 `400`이다.
+- 호출자는 응답을 받지 못하면(연결 실패·타임아웃 30분) 직접 규칙 기반 결과를 만든다(`fallback_reason=agent_unavailable`·`timeout`).
 
 ## 부록
 
@@ -881,12 +1115,12 @@ stateDiagram-v2
 
 ## 미결정 사항
 
-- [ ]  실험 지표(8장) 저장 위치 — 결과 JSON 파일을 API가 읽을지, 전용 테이블을 만들지 (담당 `BOTH`, 기한 SP2 10주차)
-- [ ]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 자른 본문의 하이라이트 오프셋 정합 방법 (담당 `AI-SVC`, 기한 SP2)
-- [ ]  `keyword` 검색 구현 방식 — ILIKE 부분 일치로 시작하되 느려지면 전문 검색 인덱스 검토 (담당 `AI-SVC`, 기한 SP3)
+- [x]  실험 지표(8장) 저장 위치 — 결정: 결과 JSON 파일을 API가 읽는다(8.2 저장 위치). `detector-benchmark` 응답 형식은 아직 정하지 않았다
+- [x]  트레이스 본문 1MB 초과 시 `truncated` 처리 — 결정: 수집 단계 상한으로 잘린 값을 저장·반환하고 `truncated`로 표시. 오프셋은 저장된 `answer` 기준(3.3 본문 잘림과 1MB 제한)
+- [x]  `keyword` 검색 구현 방식 — 결정: ILIKE 부분 일치(3.2 비고). 느려지면 전문 검색 인덱스 검토
 - [ ]  Console API 응답 형식 최종 합의 — 특히 4.4(A/B 비교)와 6.2(시뮬레이션)는 AI-MDL 확정 필요 (담당 `BOTH`, **기한 2026-10-28**)
-- [ ]  알림 설정 저장 kind — `versions(kind='routing')`을 쓸지 별도 `kind`를 만들지 (담당 `AI-SVC`, 기한 SP3)
-- [ ]  `POST /injections`의 `immediate` 옵션 — `mode='experiment'`일 때 서버가 거부할지 (담당 `BOTH`, 기한 SP3)
+- [x]  알림 설정 저장 kind — 결정: 별도 kind `notification` (7.2). 워커가 `routing` 최신 변경을 정책 원본으로 읽으므로 섞지 않는다
+- [x]  `POST /injections`의 `immediate` 옵션 — 결정: `mode='experiment'`와 함께 오면 400으로 거부한다(9.2). 탐지 지연 측정이 왜곡되기 때문이다
 
 ---
 

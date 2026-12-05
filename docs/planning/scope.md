@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 프로젝트명 | DriftSight (LLMOps 품질 관제 플랫폼) |
-| 팀명 | AISV-Team17 |
+| 팀명 | DriftSight-Lab |
 | 최초 작성일 | 2026-10-25 |
 | 최종 수정일 | 2026-11-16 |
 | GitHub Repository | driftsight-lab/driftsight (모노레포) |

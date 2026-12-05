@@ -187,7 +187,7 @@ class Retriever:
 
     def __init__(self, index: SearchIndex, tracer: Tracer | None = None) -> None:
         self.index = index
-        self._tracer = tracer or trace.get_tracer("aisv.rag")
+        self._tracer = tracer or trace.get_tracer("driftsight.rag")
 
     async def retrieve(self, question: str) -> list[RetrievedChunk]:
         cfg = self.index.cfg

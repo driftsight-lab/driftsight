@@ -35,6 +35,7 @@
 ### 3.1 저장소
 
 - HF Organization: `aisv-team17` (private), 생성 필요, 두 사람 모두 쓰기 권한
+- HF 계정·조직 이름과 모델 저장소 이름은 추후 `driftsight-lab`으로 변경 예정이다. 바꾸기 전까지 이 문서의 명령은 현재 이름을 쓴다.
 - 이름: `aisv-team17/halludetect-{backbone}` 예) `halludetect-modernbert-base`, `halludetect-deberta-v3-small`
 - 저장소 내 폴더 구성
 
@@ -92,7 +93,8 @@ hf repos tag create aisv-team17/halludetect-modernbert-base v0.1.0
 # .env에서 설정 (키 이름만 .env.example에, 값은 5장 표에서 확인)
 DETECTOR_REPO=KRLabsOrg/lettucedect-base-modernbert-en-v1  # SP2 기준
 DETECTOR_REVISION=<커밋 해시>   # 5장 표에서 확인 — main 금지
-DETECTOR_FORMAT=onnx-int8       # pytorch | onnx-fp32 | onnx-int8
+DETECTOR_FORMAT=onnx-fp32       # onnx-fp32 | onnx-int8 (INT8은 AI-MDL 변환 후)
+DETECTOR_ONNX_DIR=/app/models/lettucedetect-onnx   # 워커가 읽는 ONNX 폴더 (아래 2-1)
 EMBEDDING_REPO=sentence-transformers/all-MiniLM-L6-v2
 EMBEDDING_REVISION=<커밋 해시>  # 5장 표에서 확인
 HF_HOME=/models/hf-cache
@@ -112,9 +114,25 @@ path = snapshot_download(
 )
 ```
 
+**2-1. LettuceDetect 기준선 — 로컬 ONNX 반입**
+
+`KRLabsOrg/lettucedect-base-modernbert-en-v1`은 HF에 PyTorch 가중치만 있다. 자체 모델이 팀 저장소에 ONNX로 올라가기 전까지는 `AI-MDL` 변환 절차로 만든 FP32 ONNX 폴더를 워커에 넣는다.
+
+```bash
+# 1) 고정 리비전을 ONNX로 내보낸다 (model/ 에서, AI-MDL 변환 스크립트와 같은 방식)
+#    model.onnx + config.json + 토크나이저 파일이 저장소 루트 models/lettucedetect-onnx/ 에 생긴다 (Git 제외)
+cd model && uv run python -m src.convert.check_lettucedetect_onnx     --config configs/models/lettucedetect.yaml     --test-file src/data/processed/ragtruth/test.jsonl     --onnx-dir ../models/lettucedetect-onnx --report ../models/lettucedetect-onnx-check.json
+
+# 2) compose가 저장소 루트 models/를 워커 /app/models에 읽기 전용으로 연결한다 (DETECTOR_ONNX_DIR 기본값 위치)
+docker compose restart worker
+```
+
+- 워커는 기동 시 이 폴더를 적재한다. 폴더가 없거나 깨져 있으면 기동을 멈추고, 검사 작업은 `PENDING`으로 남는다(수집은 계속, policies.md > 6.2).
+- `evaluator_key`는 `lettucedetect-modernbert-base-{리비전 앞 7자}-{DETECTOR_FORMAT}`이다(아래 4번).
+
 **3. 캐시 볼륨**
 
-캐시는 Docker 볼륨(`models:/app/models`)에 두어 재기동 때 다시 받지 않는다.
+HF에서 받는 모델(임베딩 등)은 Docker 볼륨(`hf_cache:/models/hf-cache`, `HF_HOME`)에 두어 재기동 때 다시 받지 않는다. 로컬 ONNX 폴더(2-1)는 볼륨이 아니라 저장소 루트 `models/`를 연결한다.
 `docker-compose.yml`에 이미 반영됨:
 
 ```yaml

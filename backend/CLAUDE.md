@@ -1,4 +1,4 @@
-# backend/CLAUDE.md — AISV-Team17
+# backend/CLAUDE.md — DriftSight-Lab
 
 Also follow the root `CLAUDE.md`. If a rule below conflicts with the root file, follow this file.
 
@@ -74,7 +74,7 @@ Follow `router → service → repository` in that order. Do not call the databa
 ## 8. Secrets
 
 - Secrets go in environment variables only. See `docs/ops/env-setup.md` for variable names.
-- The agent uses read-only DB account `aisv_ro`. Never pass a write-capable account to the agent (ADR-007).
+- The agent uses read-only DB account `driftsight_ro`. Never pass a write-capable account to the agent (ADR-007).
 
 ---
 

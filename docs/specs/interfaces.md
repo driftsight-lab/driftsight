@@ -1,6 +1,6 @@
 # 인터페이스 계약
 
-> **최종 수정**: 2026-10-31
+> **최종 수정**: 2026-12-01
 > 
 
 ---
@@ -122,6 +122,21 @@ class LLMResponse(TypedDict):
     usage: TokenUsage
     latency_ms: int
 
+class ToolUseResponse(TypedDict):
+    """LLMClient.complete_with_tools — 도구 호출 요청(5.6)."""
+    kind: Literal["tool_use"]
+    tool_name: str
+    tool_args: dict[str, Any]
+    usage: TokenUsage
+
+class FinalResponse(TypedDict):
+    """LLMClient.complete_with_tools — 최종 응답(5.6)."""
+    kind: Literal["final"]
+    text: str
+    usage: TokenUsage
+
+ToolCallResponse = ToolUseResponse | FinalResponse
+
 class NotificationPayload(TypedDict):
     """알림 1건. 채널 구현체가 각자의 형식으로 변환한다. erd.md notifications.payload"""
     title: str                       # 한 줄 제목
@@ -212,7 +227,7 @@ class NotificationChannel(str, Enum):
 | **확정** | `AI-MDL` |
 | **상태** | 확정 |
 | **구현체** | `LettuceDetectDetector`(기준선·임시) / `OnnxTokenClassifierDetector`(자체 학습 모델) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -270,7 +285,7 @@ class Detector(Protocol):
         라우팅 규칙 score >= τ 와 방향이 일치해야 한다(erd.md 1장 점수 방향 원칙).
 
         Args:
-            inputs: 검사 대상 1~64건. 각 항목의 answer는 빈 문자열이 아니어야 한다.
+            inputs: 검사 대상 1~16건. 각 항목의 answer는 빈 문자열이 아니어야 한다.
 
         Returns:
             입력과 같은 길이·순서의 결과 목록. 의심 구간이 없으면 spans는 빈 리스트.
@@ -299,7 +314,7 @@ class Detector(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `ClaudeJudge`(기본) / `CrossProviderJudge`(교차 검증용) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -383,7 +398,7 @@ class Judge(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `ThresholdSampleRouter` |
-| **소비자** | `src/eval/worker.py`, 라우팅 정책 실험 스크립트 |
+| **소비자** | `src/worker/`, 라우팅 정책 실험 스크립트 |
 
 #### 메서드 목록
 
@@ -538,7 +553,7 @@ class DriftDetector(Protocol):
 | **확정** | `AI-MDL` |
 | **상태** | 설계 |
 | **구현체** | `SentenceTransformerEmbedder` (all-MiniLM-L6-v2, 384차원) |
-| **소비자** | `src/eval/worker.py` |
+| **소비자** | `src/worker/` |
 
 #### 메서드 목록
 
@@ -609,7 +624,7 @@ class Embedder(Protocol):
 | **확정** | `AI-SVC` |
 | **상태** | 설계 |
 | **구현체** | `ClaudeClient`(기본) / `CrossProviderClient`(교차 검증용) |
-| **소비자** | `src/rag/generator.py`, `src/eval/judge.py`, `src/agent/loop.py` |
+| **소비자** | `src/rag/generate.py`, `src/worker/`, `src/agent/loop.py` |
 
 #### 메서드 목록
 
@@ -666,14 +681,25 @@ class LLMClient(Protocol):
         tools: Sequence[dict],
         max_tokens: int,
         timeout_sec: int | None = None,
-    ) -> dict:
-        """도구 호출 또는 최종 응답을 반환한다(에이전트 루프 전용).
-
-        반환 구조:
-            {"kind": "tool_use", "tool_name": str, "tool_args": dict, "usage": TokenUsage}
-            {"kind": "final",    "text": str,       "usage": TokenUsage}
-        """
+    ) -> ToolCallResponse:
+        """도구 호출 또는 최종 응답을 반환한다(에이전트 루프 전용)."""
         ...
+
+
+class ToolUseResponse(TypedDict):
+    kind: Literal["tool_use"]
+    tool_name: str
+    tool_args: dict[str, Any]
+    usage: TokenUsage
+
+
+class FinalResponse(TypedDict):
+    kind: Literal["final"]
+    text: str
+    usage: TokenUsage
+
+
+ToolCallResponse = ToolUseResponse | FinalResponse
 ```
 
 **구현 노트**
@@ -682,6 +708,7 @@ class LLMClient(Protocol):
 - 예외 분류는 상태 코드 기준으로만 한다. 응답 본문 문자열 매칭 금지(policies.md 6.1).
 - `model`을 하드코딩하지 않는다. 생성은 소형, 채점·에이전트는 중형이며 값은 `configs/`에서 온다(ADR-015).
 - `complete_with_tools`는 에이전트 루프 전용이다(ADR-007).
+- `complete_with_tools`의 `tools` 원소는 `{name, description, input_schema}`(api.md 11.2 스키마)다. 한 응답에 도구 호출이 여럿이면 첫 호출만 돌려준다. 도구 결과는 다음 호출의 `messages`에 문자열로 넣는다(`LLMMessage.content`는 문자열).
 - 호출 1건마다 `usage`를 반드시 채운다. 비용 계산의 입력이기 때문이다.
 
 ### 5.7 CostCalculator
@@ -692,8 +719,8 @@ class LLMClient(Protocol):
 | **초안** | `AI-SVC` |
 | **확정** | `AI-SVC` |
 | **상태** | 설계 |
-| **구현체** | `TableCostCalculator` (`configs/pricing.yaml` 기반) |
-| **소비자** | 계측 SDK, `src/eval/judge.py`, `src/agent/loop.py` |
+| **구현체** | `TableCostCalculator` (`configs/pricing/` 단가표 기반 — 디렉터리 이름으로 `kind='pricing'` 버전이 된다) |
+| **소비자** | 계측 SDK, `src/worker/`, `src/agent/loop.py` |
 
 #### 메서드 목록
 
@@ -711,7 +738,7 @@ class LLMClient(Protocol):
 | `model` | `str` | Y | 모델 식별자 | 단가표에 존재해야 함 |
 | `usage` | `TokenUsage` | Y | 토큰 사용량 | 각 항목 0 이상 |
 | `batch_api` | `bool` | N | Batch API 할인 적용 여부 | 기본 `False` |
-| `cached_input_tokens` | `int` | N | 캐시 적중 입력 토큰 | 0 이상 |
+| `cached_input_tokens` | `int` | N | 캐시 적중 입력 토큰. `usage.input_tokens`에 **포함된** 캐시 읽기분으로, 캐시 읽기 단가를 적용한다 | 0 이상, `usage.input_tokens` 이하 |
 
 **반환값**
 
@@ -889,7 +916,7 @@ class JudgeParseError(PlatformError):
 
 # --- CostCalculator ---
 class PricingNotFoundError(PlatformError):
-    """단가표에 모델이 없음. configs/pricing.yaml 갱신이 필요하다."""
+    """단가표에 모델이 없음. configs/pricing/ 단가표 갱신이 필요하다."""
     retryable = False
 
 # --- Notifier ---
@@ -984,7 +1011,7 @@ class NotificationPermanentError(PlatformError):
 | `Detector` | `StubDetector` — 고정 점수·빈 구간 반환 | 모델 학습 전 파이프라인 완성 |
 | `Judge` | `StubJudge` — 고정 점수·이유 반환 | LLM 호출 없이 워커 테스트 |
 | `DriftDetector` | `AlwaysDriftDetector` / `NeverDriftDetector` | 인시던트 생성·알림 경로 테스트 |
-| `Embedder` | `ZeroEmbedder` — 0 벡터 반환 | 임베딩 없이 통합 테스트 |
+| `Embedder` | `ZeroEmbedder` — 모든 입력에 같은 단위 벡터(첫 성분 1.0) 반환. 0 벡터는 7.4 정규화 불변식을 깨므로 쓰지 않는다 | 임베딩 없이 통합 테스트 |
 | `LLMClient` | `RecordedLLMClient` — 녹화된 응답 재생 | 비용 없이 에이전트 루프 테스트 |
 | `Notifier` | `NullNotifier` / `CapturingNotifier` | 발송 없이 호출 여부 검증 |
 
@@ -1007,7 +1034,7 @@ class NotificationPermanentError(PlatformError):
 - [ ]  `DriftDetector.config`의 키 이름 표준화 (담당 `AI-MDL`, 기한 SP3)
 - [ ]  `WindowStats.embeddings` 전달 방식 — 창 하나에 수백 개 벡터를 메모리로 넘기는 구조가 적절한지. 요약 통계(중심·분산)만 넘기는 안을 검토 (담당 `BOTH`, 기한 SP3)
 - [ ]  `Judge` 교차 검증 구현체의 제공자 — 타 제공자 키 확보 여부에 달려 있다 (담당 `AI-MDL`, 기한 B-1 회신 후)
-- [ ]  `LLMClient.complete_with_tools` 반환 구조 — `dict` 대신 `TypedDict` 2종 유니온으로 정의할지 (담당 `AI-SVC`, 기한 SP3 에이전트 구현 시)
+- [x]  `LLMClient.complete_with_tools` 반환 구조 — 결정: `TypedDict` 2종 유니온 `ToolCallResponse`(`ToolUseResponse` | `FinalResponse`). `kind`로 좁혀 타입 검사가 필드 누락을 잡는다
 
 ---
 

@@ -14,14 +14,14 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_DB: aisv
-      POSTGRES_USER: aisv
+      POSTGRES_DB: driftsight
+      POSTGRES_USER: driftsight
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     mem_limit: 2048m
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aisv -d aisv"]
+      test: ["CMD-SHELL", "pg_isready -U driftsight -d driftsight"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -66,19 +66,26 @@ services:
     command: uvicorn src.rag.main:app --host 0.0.0.0 --port 8000
     environment:
       <<: *time-policy
-      DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
+      DATABASE_URL: postgresql+asyncpg://driftsight:${POSTGRES_PASSWORD}@postgres:5432/driftsight
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       EMBEDDING_REPO: ${EMBEDDING_REPO:-sentence-transformers/all-MiniLM-L6-v2}
       EMBEDDING_REVISION: ${EMBEDDING_REVISION}
       CONFIGS_DIR: /app/configs
       RAG_CORPUS_PATH: ${RAG_CORPUS_PATH:-}      # 코퍼스 적재 명령용 (docker.md 참고)
+      # 주입 실험 (api.md 12.3) — 토큰이 비면 내부 실행 엔드포인트를 열지 않는다
+      RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
+      RAG_QUESTION_SET_PATH: ${RAG_QUESTION_SET_PATH:-/app/data/ms_marco/questions_eval_v1.jsonl}
+      HF_HOME: /models/hf-cache
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: rag
     volumes:
       - ./configs:/app/configs:ro
+      # 질문 집합 (model 파트 prepare_msmarco 출력, Git 제외) — 트래픽 생성기 입력
+      - ./model/src/data/processed/ms_marco:/app/data/ms_marco:ro
+      - hf_cache:/models/hf-cache
     ports:
       - "8000:8000"
-    mem_limit: 512m
+    mem_limit: 1024m
     depends_on:
       postgres:
         condition: service_healthy
@@ -89,7 +96,7 @@ services:
     command: uvicorn src.ingest.main:app --host 0.0.0.0 --port 8001
     environment:
       <<: *time-policy
-      DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
+      DATABASE_URL: postgresql+asyncpg://driftsight:${POSTGRES_PASSWORD}@postgres:5432/driftsight
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # 계층 B 메트릭
       OTEL_SERVICE_NAME: ingest
     mem_limit: 256m
@@ -103,12 +110,30 @@ services:
     command: python -m src.worker.main
     environment:
       <<: *time-policy
-      DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
+      DATABASE_URL: postgresql+asyncpg://driftsight:${POSTGRES_PASSWORD}@postgres:5432/driftsight
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      # 1단계 탐지 — 로컬 ONNX 폴더 (model-registry.md 4장 2-1)
+      DETECTOR_REPO: ${DETECTOR_REPO:-KRLabsOrg/lettucedect-base-modernbert-en-v1}
+      DETECTOR_REVISION: ${DETECTOR_REVISION:-}
+      DETECTOR_FORMAT: ${DETECTOR_FORMAT:-onnx-fp32}
+      DETECTOR_ONNX_DIR: /app/models/lettucedetect-onnx
+      EMBEDDING_REPO: ${EMBEDDING_REPO:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_REVISION: ${EMBEDDING_REVISION}
+      HF_HOME: /models/hf-cache
+      # 2단 라우팅 초기값(policies.md 3.2 — 콘솔 변경 이력이 있으면 그 값이 우선)·채점
+      WORKER_ONNX_THRESHOLD: ${WORKER_ONNX_THRESHOLD:-0.6}
+      WORKER_SAMPLE_RATE: ${WORKER_SAMPLE_RATE:-0.05}
+      WORKER_LLM_STAGE_ENABLED: ${WORKER_LLM_STAGE_ENABLED:-true}
+      LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-claude-sonnet-5-5}
+      LLM_BUDGET_USD: ${LLM_BUDGET_USD:-200}
+      CONFIGS_DIR: /app/configs
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: worker
     volumes:
-      - models:/app/models
-    mem_limit: 1536m
+      - ./configs:/app/configs:ro
+      - ./models:/app/models:ro     # Git 제외 — 저장소 루트 models/ (model-registry.md 4장 2-1)
+      - hf_cache:/models/hf-cache
+    mem_limit: 2048m
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,8 +144,18 @@ services:
     command: python -m src.drift.main
     environment:
       <<: *time-policy
-      DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
-      SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY}
+      DATABASE_URL: postgresql+asyncpg://driftsight:${POSTGRES_PASSWORD}@postgres:5432/driftsight
+      # 판정기·인시던트 대상·정착 지연 (정책 3.4, env-setup.md > Drift 판정)
+      DRIFT_THRESHOLD_RATIO: ${DRIFT_THRESHOLD_RATIO:-0.3}
+      DRIFT_SETTLE_SECONDS: ${DRIFT_SETTLE_SECONDS:-30}
+      DRIFT_DETECTORS: ${DRIFT_DETECTORS:-fixed_threshold:quality_score,fixed_threshold:hallucination_rate}
+      DRIFT_INCIDENT_DETECTOR: ${DRIFT_INCIDENT_DETECTOR:-fixed_threshold:quality_score}
+      # 비어 있으면 알림 없이 동작한다 (정책 3.6)
+      SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY:-}
+      CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}
+      # 원인 분석 조사 위임 (api.md 13). 비어 있으면 규칙 기반 결과로 닫는다 (정책 3.5)
+      AGENT_URL: ${AGENT_URL:-http://agent:8004}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # 계층 B 메트릭
       OTEL_SERVICE_NAME: drift
     mem_limit: 256m
     depends_on:
@@ -134,9 +169,19 @@ services:
     environment:
       <<: *time-policy
       DATABASE_URL: ${AGENT_DB_DSN}           # 공통 설정 필수값 — 읽기 전용 계정 (ADR-007)
-      AGENT_DB_DSN: ${AGENT_DB_DSN}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AGENT_DB_DSN: ${AGENT_DB_DSN}           # 쓰기 계정은 받지 않는다. 저장은 drift가 한다 (api.md 13)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # 비어 있으면 규칙 기반 결과만 돌려준다
+      AGENT_PORT: 8004
+      AGENT_MAX_CALLS: ${AGENT_MAX_CALLS:-12}
+      AGENT_MAX_TOKENS: ${AGENT_MAX_TOKENS:-60000}
+      LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-claude-sonnet-5-5}   # 에이전트도 중형 모델 (ADR-015)
+      LLM_BUDGET_USD: ${LLM_BUDGET_USD:-200}
+      CONFIGS_DIR: /app/configs                # 에이전트 프롬프트(agent/)·단가표(pricing/)
       OTEL_SERVICE_NAME: agent
+    volumes:
+      - ./configs:/app/configs:ro
+    expose:
+      - "8004"                                 # 내부 네트워크 전용 — drift만 호출한다
     mem_limit: 512m
     depends_on:
       postgres:
@@ -148,12 +193,30 @@ services:
     command: uvicorn src.console.main:app --host 0.0.0.0 --port 8002
     environment:
       <<: *time-policy
-      DATABASE_URL: postgresql+asyncpg://aisv:${POSTGRES_PASSWORD}@postgres:5432/aisv
-      AGENT_DB_DSN: ${AGENT_DB_DSN}           # CD의 alembic upgrade가 aisv_ro 비밀번호를 설정
+      DATABASE_URL: postgresql+asyncpg://driftsight:${POSTGRES_PASSWORD}@postgres:5432/driftsight
+      AGENT_DB_DSN: ${AGENT_DB_DSN}           # CD의 alembic upgrade가 driftsight_ro 비밀번호를 설정
       CONSOLE_SECRET_KEY: ${CONSOLE_SECRET_KEY}
+      # 시드 계정 — `python -m src.console.seed`가 읽는다 (docker.md 3.3)
+      CONSOLE_ADMIN_USERNAME: ${CONSOLE_ADMIN_USERNAME:-admin}
+      CONSOLE_ADMIN_DISPLAY_NAME: ${CONSOLE_ADMIN_DISPLAY_NAME:-}
       CONSOLE_ADMIN_PASSWORD: ${CONSOLE_ADMIN_PASSWORD}
+      # 주입 실험 — 시나리오 목록은 configs/scenarios/, 실행은 RAG 내부 엔드포인트
+      CONFIGS_DIR: /app/configs
+      RAG_INTERNAL_URL: http://rag:8000
+      RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-}
+      # 실험 지표 — 결과 JSON 파일을 읽는다 (api.md 8.2)
+      EXPERIMENT_RESULTS_DIR: /app/experiment-results
+      # 라우팅 정책 초기값 — 워커와 같은 값, 콘솔 변경 이력이 없을 때 조회 응답에 쓴다 (api.md 6.1.1)
+      WORKER_ONNX_THRESHOLD: ${WORKER_ONNX_THRESHOLD:-0.6}
+      WORKER_SAMPLE_RATE: ${WORKER_SAMPLE_RATE:-0.05}
+      # 알림 설정 (api.md 7) — 미리보기 링크 주소, Webhook은 설정 여부만 응답한다(URL은 내보내지 않음)
+      CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}
+      SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY:-}
       OTEL_SERVICE_NAME: console
-    mem_limit: 256m
+    volumes:
+      - ./configs:/app/configs:ro
+      - ./docs/experiments/results:/app/experiment-results:ro
+    mem_limit: 384m
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,4 +237,4 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
-  models:
+  hf_cache:       # sentence-transformers 임베딩 모델 캐시 (rag·worker 공유)

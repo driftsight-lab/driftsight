@@ -73,9 +73,13 @@ def create_app(
         yield
 
     app = FastAPI(
-        title="aisv-ingest", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+        title="driftsight-ingest",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
     )
-    tracer = trace.get_tracer("aisv.ingest")  # 트레이스 내보내기 미설정 — 기록되지 않는다
+    tracer = trace.get_tracer("driftsight.ingest")  # 트레이스 내보내기 미설정 — 기록되지 않는다
 
     def record(request: Request, result: IngestResult) -> None:
         counter = getattr(request.app.state, "traces_count", None)

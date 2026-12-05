@@ -13,7 +13,7 @@ from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 
 from src.sdk.semconv import SEMCONV_SCHEMA_URL
 
-METER_NAME = "aisv.platform"
+METER_NAME = "driftsight.platform"
 EXPORT_INTERVAL_MS = 15_000  # Prometheus scrape_interval과 같은 주기
 
 

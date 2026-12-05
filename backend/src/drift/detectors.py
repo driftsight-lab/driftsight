@@ -1,0 +1,60 @@
+"""판정기 등록 — `DRIFT_DETECTORS` 쌍을 `DriftDetector` 구현체로 만든다(ADR-029).
+
+판정기 구현체는 이름으로 등록한다. 새 구현체는 계약 테스트(interfaces.md > 9.2)를 통과한 뒤
+여기에 등록하면 설정만 바꿔 교체할 수 있다.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from src.drift.fixed_threshold import FixedThresholdDetector
+from src.drift.settings import DriftSettings, Pair
+from src.interfaces.protocols import DriftDetector
+
+
+@dataclass(frozen=True)
+class DetectorBinding:
+    """판정기 1종 × 지표 1개. 같은 판정기도 지표가 다르면 다른 바인딩이다."""
+
+    detector: DriftDetector
+    config: dict[str, float] | None = None
+
+    @property
+    def name(self) -> str:
+        return str(self.detector.name)
+
+    @property
+    def metric(self) -> str:
+        return str(self.detector.required_metric)
+
+    @property
+    def pair(self) -> Pair:
+        return (self.name, self.metric)
+
+
+Factory = Callable[[str, DriftSettings], DetectorBinding]  # (metric, settings) → binding
+
+
+def fixed_threshold(metric: str, settings: DriftSettings) -> DetectorBinding:
+    """서비스 쪽 임시 판정기. 임계값은 `DRIFT_THRESHOLD_RATIO`이고 설정 스냅샷으로 남는다."""
+    threshold = settings.drift_threshold_ratio
+    return DetectorBinding(FixedThresholdDetector(metric, threshold), {"threshold": threshold})
+
+
+REGISTRY: dict[str, Factory] = {"fixed_threshold": fixed_threshold}
+
+
+def build_bindings(
+    settings: DriftSettings, registry: dict[str, Factory] | None = None
+) -> list[DetectorBinding]:
+    """설정된 쌍마다 판정기를 만든다. 등록되지 않은 판정기는 기동을 멈춘다."""
+    reg = REGISTRY if registry is None else registry
+    bindings: list[DetectorBinding] = []
+    for name, metric in settings.detector_pairs:
+        if name not in reg:
+            raise ValueError(f"drift detector {name!r} is not available")
+        binding = reg[name](metric, settings)
+        if binding.pair != (name, metric):
+            raise ValueError(f"detector {name!r} does not judge metric {metric!r}")
+        bindings.append(binding)
+    return bindings

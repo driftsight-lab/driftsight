@@ -1,3 +1,10 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* 차트 색 토큰 — Recharts SVG 속성에서 var()로 읽는다(frontend/CLAUDE.md §5). */
+:root {
+  --chart-line: theme('colors.blue.600');
+  --chart-drift: theme('colors.red.600');
+  --chart-deferred: theme('colors.slate.400');
+  --chart-change: theme('colors.amber.500');
+}

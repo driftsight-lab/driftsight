@@ -1,0 +1,59 @@
+name: Eval
+
+# PR에 `eval` 라벨을 붙이면 실행한다(CONTRIBUTING.md > 3.1 · 6.5).
+# 프롬프트·모델·검색 로직을 바꾼 PR에서 실제 LLM 호출 테스트와 모델 평가를 돌린다. 비용이 든다.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+concurrency:
+  group: eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    name: eval
+    runs-on: ubuntu-latest
+    if: contains(github.event.pull_request.labels.*.name, 'eval')
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - name: Check secrets
+        # 키가 없으면 LLM 테스트가 skip되어 평가 없이 통과한 것처럼 보인다 — 실패로 알린다
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "❌ ANTHROPIC_API_KEY repository secret is not set"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Setup Python 3.12
+        run: uv python install 3.12
+
+      # 해당 마커 테스트가 없으면 pytest가 5(수집 0건)로 끝난다 — 실패로 보지 않는다
+      - name: LLM 호출 테스트 (backend)
+        working-directory: backend
+        run: |
+          uv sync --locked
+          set +e
+          uv run pytest -q -m llm
+          code=$?
+          [ "$code" -eq 5 ] && { echo "no llm tests collected"; exit 0; }
+          exit "$code"
+
+      - name: 모델 평가 (model)
+        working-directory: model
+        run: |
+          uv sync --locked
+          set +e
+          uv run pytest -q -m eval
+          code=$?
+          [ "$code" -eq 5 ] && { echo "no eval tests collected"; exit 0; }
+          exit "$code"

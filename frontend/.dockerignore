@@ -1,0 +1,6 @@
+# 빌드 컨텍스트에서 제외 — 호스트(Windows) node_modules가 이미지의 npm ci 결과를 덮지 않게 한다
+node_modules
+.next
+next-env.d.ts
+tsconfig.tsbuildinfo
+.env*

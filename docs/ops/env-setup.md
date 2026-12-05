@@ -19,23 +19,23 @@ chmod 600 .env   # 소유자만 읽기·쓰기 (ADR-021)
 
 ```bash
 # ===================================================
-# AISV Team17 — .env.example
+# DriftSight-Lab — .env.example
 # cp .env.example .env  →  vim .env 에서 값 채우기
 # 절대 커밋 금지. 실제 비밀값은 GitHub Secrets에서 관리.
 # ===================================================
 
 # 🐳 Docker / Compose
 
-COMPOSE_PROJECT_NAME=aisv
+COMPOSE_PROJECT_NAME=driftsight
 # COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml  # 로컬 override 시 주석 해제
 
 # 🐘 PostgreSQL
 
 POSTGRES_HOST_PORT=5433
-POSTGRES_USER=aisv
+POSTGRES_USER=driftsight
 POSTGRES_PASSWORD=                         # 필수 — openssl rand -hex 16
-POSTGRES_DB=aisv
-DATABASE_URL=postgresql+asyncpg://aisv:<PASSWORD>@postgres:5432/aisv
+POSTGRES_DB=driftsight
+DATABASE_URL=postgresql+asyncpg://driftsight:<PASSWORD>@postgres:5432/driftsight
 
 # 🔭 OpenTelemetry Collector
 
@@ -48,10 +48,11 @@ ANTHROPIC_API_KEY=                         # 필수 — console.anthropic.com
 
 # 생성(소형) / 채점·에이전트(중형) 등급 분리 (ADR-015)
 LLM_GEN_MODEL=claude-haiku-4-5-20251001   # RAG 응답 생성용 (스냅샷 ID로 고정)
-LLM_JUDGE_MODEL=claude-sonnet-4-5         # 2단계 채점 + 원인 분석 에이전트용
+LLM_JUDGE_MODEL=claude-sonnet-5-5         # 2단계 채점 + 원인 분석 에이전트용
 
 LLM_TIMEOUT_SECONDS=30                    # RAG 생성 타임아웃
 LLM_JUDGE_TIMEOUT_SECONDS=60             # 채점·에이전트 타임아웃 (정책 상한 60s)
+LLM_JUDGE_MAX_TOKENS=8192                # 2단계 채점 응답 최대 토큰 (사고 토큰 포함)
 LLM_BUDGET_USD=200                        # 지출 한도 — 초과 시 2단계 채점 중단, 1단계 유지
 
 # 🤗 HuggingFace Hub
@@ -62,7 +63,8 @@ HF_HOME=/models/hf-cache          # 컨테이너 내부 캐시 경로 (볼륨 �
 # 1단계 탐지 모델 — SP2에서는 기준선(LettuceDetect), 자체 모델 완성 후 교체 (ADR-027)
 DETECTOR_REPO=KRLabsOrg/lettucedect-base-modernbert-en-v1
 DETECTOR_REVISION=                         # 필수 — 태그 또는 커밋 해시, main 사용 금지
-DETECTOR_FORMAT=onnx-int8                 # pytorch | onnx-fp32 | onnx-int8
+DETECTOR_FORMAT=onnx-fp32                 # onnx-fp32 | onnx-int8 (INT8은 AI-MDL 변환 후)
+DETECTOR_ONNX_DIR=/app/models/lettucedetect-onnx   # 워커가 읽는 ONNX 폴더 (model-registry.md 4장 2-1)
 
 # 임베딩 모델 (CPU 로컬 서빙 — Claude API 불필요)
 EMBEDDING_REPO=sentence-transformers/all-MiniLM-L6-v2
@@ -73,6 +75,8 @@ EMBEDDING_REVISION=                        # 필수 — 커밋 해시 고정 (mo
 RAG_PORT=8000
 RAG_CORPUS_PATH=                           # 코퍼스 JSONL (model 파트 prepare_msmarco 출력 corpus.jsonl) — 적재 명령 입력
 CONFIGS_DIR=configs                        # 버전 관리 설정 디렉토리 (컨테이너 /app/configs)
+RAG_QUESTION_SET_PATH=                     # 주입 트래픽 질문 집합 JSONL (model 파트 prepare_msmarco 출력 questions_eval_v1.jsonl)
+RAG_INTERNAL_TOKEN=                        # 콘솔 → RAG 주입 회차 시작 토큰 (32자 이상 무작위). 비우면 주입 실행 비활성
 
 # 📥 Ingest API (backend/src/ingest/)
 
@@ -95,14 +99,19 @@ WORKER_STALE_LOCK_SECONDS=300              # 검사 작업 점유 만료(초) �
 # 📉 Drift Monitor (backend/src/drift/)
 
 DRIFT_WINDOW_MINUTES=5                     # 판정 창 크기 (분)
-DRIFT_THRESHOLD_RATIO=0.3                  # 창 내 이상 비율 임계값 (0.3 = 30% 초과 시 경보)
+DRIFT_THRESHOLD_RATIO=0.3                  # fixed_threshold 악화 폭 임계값 (baseline 대비 품질 점수 0.3 초과 하락 또는 환각 비율 0.3 초과 상승 시 저하)
 DRIFT_INCIDENT_COOLDOWN_MINUTES=15        # 동일 유형 인시던트 중복 방지 쿨다운
 DRIFT_NOTIFY_COOLDOWN_MINUTES=30          # 동일 dedup_key 알림 재발송 억제 쿨다운
+DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다리는 정착 지연(초)
+DRIFT_DETECTORS=fixed_threshold:quality_score,fixed_threshold:hallucination_rate   # 판정할 판정기:지표 쌍
+DRIFT_INCIDENT_DETECTOR=fixed_threshold:quality_score   # 인시던트를 만드는 1쌍 (DRIFT_DETECTORS 중 하나)
+CONSOLE_PUBLIC_URL=http://localhost:3000   # 알림 본문의 콘솔 링크 기준 주소 (브라우저에서 여는 프론트엔드 주소)
+AGENT_URL=http://agent:8004                # 원인 분석 에이전트 내부 주소 — 비우면 규칙 기반 결과로 닫는다
 
 # 🕵️ Agent (backend/src/agent/)
 
 AGENT_PORT=8004
-AGENT_DB_DSN=postgresql+asyncpg://aisv_ro:<PASSWORD>@postgres:5432/aisv  # 읽기 전용 계정 필수
+AGENT_DB_DSN=postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight  # 읽기 전용 계정 필수
 AGENT_MAX_CALLS=12                         # 도구 호출 상한 — 초과 시 규칙 기반 결과로 대체
 AGENT_MAX_TOKENS=60000                     # 토큰 소비 상한
 
@@ -110,8 +119,11 @@ AGENT_MAX_TOKENS=60000                     # 토큰 소비 상한
 
 CONSOLE_PORT=8002
 CONSOLE_SECRET_KEY=                        # 필수 — openssl rand -hex 32 (32자 이상)
-CONSOLE_ADMIN_EMAIL=admin@example.com
+CONSOLE_ADMIN_USERNAME=admin                # 시드 계정 아이디 — 영문 소문자·숫자·_ 3~50자
+CONSOLE_ADMIN_DISPLAY_NAME=                # 선택 — 화면 표시 이름
 CONSOLE_ADMIN_PASSWORD=                    # 필수 — 12자 이상 권장
+RAG_INTERNAL_URL=http://rag:8000           # 주입 회차 시작 시 콘솔이 호출할 RAG 주소 (RAG_INTERNAL_TOKEN은 RAG 절과 같은 값)
+EXPERIMENT_RESULTS_DIR=docs/experiments/results   # 실험 지표 결과 파일 디렉터리 (컨테이너 /app/experiment-results)
 
 # 🌐 Frontend (Next.js)
 
@@ -144,7 +156,7 @@ IMAGE_TAG=latest                           # GHCR 이미지 태그 (운영에서
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `COMPOSE_PROJECT_NAME` | `aisv` | 컨테이너·볼륨 이름에 붙는 prefix. 변경 불필요. |
+| `COMPOSE_PROJECT_NAME` | `driftsight` | 컨테이너·볼륨 이름에 붙는 prefix. 변경 불필요. |
 
 ```bash
 # 로컬 개발 시 override 파일을 자동 로드하려면 주석 해제
@@ -161,10 +173,10 @@ IMAGE_TAG=latest                           # GHCR 이미지 태그 (운영에서
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `POSTGRES_HOST_PORT` | `5433` | — | 로컬 PC에서 접속할 포트 (컨테이너 내부는 5432 고정) |
-| `POSTGRES_USER` | `aisv` | — | DB 사용자명. 변경 불필요. |
+| `POSTGRES_USER` | `driftsight` | — | DB 사용자명. 변경 불필요. |
 | `POSTGRES_PASSWORD` | *(비어 있음)* | **필수** | DB 비밀번호. 비워 두면 Compose 시작 거절. |
-| `POSTGRES_DB` | `aisv` | — | DB 이름. 변경 불필요. |
-| `DATABASE_URL` | `postgresql+asyncpg://aisv:<PASSWORD>@postgres:5432/aisv` | **필수** | `<PASSWORD>` 자리를 `POSTGRES_PASSWORD` 값으로 교체. |
+| `POSTGRES_DB` | `driftsight` | — | DB 이름. 변경 불필요. |
+| `DATABASE_URL` | `postgresql+asyncpg://driftsight:<PASSWORD>@postgres:5432/driftsight` | **필수** | `<PASSWORD>` 자리를 `POSTGRES_PASSWORD` 값으로 교체. |
 
 **비밀번호 생성 예시:**
 
@@ -193,10 +205,11 @@ openssl rand -hex 16
 | --- | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | *(비어 있음)* | **필수** | RAG 응답 생성·2단계 채점·에이전트 전 기능에 사용. |
 | `LLM_GEN_MODEL` | `claude-haiku-4-5-20251001` | — | RAG 응답 생성용 **소형** 모델 (ADR-015). 날짜 붙은 스냅샷 ID로 고정해 모델 변경을 버전 이력으로만 일으킨다 (ADR-005). |
-| `LLM_JUDGE_MODEL` | `claude-sonnet-4-5` | — | 2단계 채점 + 원인 분석 에이전트용 **중형** 모델 (ADR-015). |
+| `LLM_JUDGE_MODEL` | `claude-sonnet-5-5` | — | 2단계 채점 + 원인 분석 에이전트용 **중형** 모델 (ADR-015). 단가표(`configs/pricing/`)에 있어야 기동한다. `claude-sonnet-4-5`는 지원 종료로 교체했다. |
 | `LLM_TIMEOUT_SECONDS` | `30` | — | RAG 생성 API 호출 타임아웃(초). |
 | `LLM_JUDGE_TIMEOUT_SECONDS` | `60` | — | 채점·에이전트 API 호출 타임아웃(초). 정책 상한값. |
-| `LLM_BUDGET_USD` | `200` | — | LLM 총 지출 한도(달러). 초과 시 2단계 채점 중단·1단계 유지 (정책 8장). |
+| `LLM_JUDGE_MAX_TOKENS` | `8192` | — | 2단계 채점 1회의 최대 출력 토큰. 채점 모델은 기본으로 사고 과정을 거치므로 그 토큰도 이 한도에 포함된다. 부족하면 JSON이 잘려 파싱 실패로 이어진다. |
+| `LLM_BUDGET_USD` | `200` | — | LLM 총 지출 한도(달러). 워커가 배치마다 기록된 비용 합계(트레이스 생성 비용 + 2단계 채점 비용)와 비교해, 도달하면 2단계 채점만 멈추고 1단계는 유지한다 (정책 6.2). |
 
 **API 키 발급:**
 
@@ -222,7 +235,8 @@ openssl rand -hex 16
 | `HF_HOME` | `/models/hf-cache` | — | 컨테이너 내부 모델 캐시 경로. 볼륨 마운트 경로와 일치해야 함. |
 | `DETECTOR_REPO` | `KRLabsOrg/lettucedect-base-modernbert-en-v1` | — | 1단계 탐지 모델 HF 레포 ID. SP2는 LettuceDetect 기준선, 자체 모델 완성 후 교체 (ADR-027). |
 | `DETECTOR_REVISION` | *(비어 있음)* | **필수** | 태그 또는 커밋 해시. **`main` 사용 금지** (model-registry.md 1장). |
-| `DETECTOR_FORMAT` | `onnx-int8` | — | 서빙 형식. `pytorch` / `onnx-fp32` / `onnx-int8` 중 선택 (ADR-023). |
+| `DETECTOR_FORMAT` | `onnx-fp32` | — | 서빙 형식. `onnx-fp32` / `onnx-int8` 중 선택 (ADR-023). INT8 모델은 `AI-MDL` 변환 후 전환. `evaluator_key`에 들어간다. |
+| `DETECTOR_ONNX_DIR` | `/app/models/lettucedetect-onnx` | — | 워커가 적재하는 ONNX 폴더(`model.onnx`·토크나이저). HF에 ONNX가 없는 기준선은 `model-registry.md` 4장 2-1 절차로 반입. |
 | `EMBEDDING_REPO` | `sentence-transformers/all-MiniLM-L6-v2` | — | 임베딩 모델 HF 레포 ID. CPU 서빙, 별도 API 비용 없음. |
 | `EMBEDDING_REVISION` | *(비어 있음)* | **필수** | 임베딩 모델 고정 리비전. `model-registry.md` 5장 표에 기입. |
 
@@ -253,7 +267,9 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | --- | --- | --- |
 | `RAG_PORT` | `8000` | RAG 서비스가 바인딩할 포트. 외부 공개. |
 | `RAG_CORPUS_PATH` | *(비어 있음)* | 코퍼스 JSONL 경로. 코퍼스 적재 명령(`python -m src.rag.index_corpus`)이 읽어 `corpus_chunks`(pgvector)에 저장한다. 서비스 기동에는 필요 없다. |
-| `CONFIGS_DIR` | `configs` | 버전 관리 설정(`configs/`) 경로. 기동 시 버전 등록과 프롬프트·모델·검색 설정 로드에 쓴다. |
+| `CONFIGS_DIR` | `configs` | 버전 관리 설정(`configs/`) 경로. 기동 시 버전 등록과 프롬프트·모델·검색 설정 로드에 쓴다. 워커는 채점 프롬프트(`prompts/judge-v1.md`)·단가표·생성 모델 설정을 읽는다. |
+| `RAG_QUESTION_SET_PATH` | *(비어 있음)* | 주입 트래픽 생성기가 읽는 질문 집합 JSONL(`question` 필드). 시나리오 `traffic.question_set`(`msmarco_eval_v1`)에 해당하는 파일이다. 없으면 주입 회차를 시작하지 않는다(503). |
+| `RAG_INTERNAL_TOKEN` | *(비어 있음)* | **비밀값.** 콘솔이 RAG의 내부 엔드포인트(`POST /internal/v1/injections/{runId}`)로 주입 회차를 시작할 때 보내는 공유 토큰(`X-Internal-Token`). RAG 포트가 외부에 열려 있어 토큰으로 막는다(ADR-026). 비우면 엔드포인트가 없는 것과 같다(404). RAG와 콘솔에 같은 값을 넣는다. |
 | `GIT_COMMIT` | *(빌드 시 주입)* | 배포 커밋 SHA(40자리). CD가 이미지 빌드 인자로 넣고, 버전 등록 시 `versions`·`version_changes.git_commit`에 기록한다. `.env`에 넣지 않는다. |
 
 ---
@@ -280,6 +296,9 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | `WORKER_BATCH_SIZE` | `16` | 한 번에 ONNX 추론할 최대 건수. |
 | `WORKER_STALE_LOCK_SECONDS` | `300` | 검사 작업 점유 만료(초). `locked_at`이 이 시간을 넘긴 `RUNNING` 작업은 `PENDING`으로 되돌린다 (정책 TTL 표). |
 
+> **라우팅 τ·r (정책 3.2)**: `WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`는 초기값이다. 콘솔에서 라우팅 정책을 적용해 `version_changes`(kind=`routing`)가 생기면 그 값이 우선하고, 워커는 배치마다 다시 읽는다. 범위(0.0~1.0) 밖이면 기동이 중단되고, `WORKER_SAMPLE_RATE=0`이면 기동 시 경고를 남긴다.
+> 
+
 > **불변식 (정책 2.2)**: `WORKER_BATCH_WAIT_SECONDS` < `DRIFT_WINDOW_MINUTES`(초 환산), `WORKER_STALE_LOCK_SECONDS` > `max(LLM_TIMEOUT_SECONDS, LLM_JUDGE_TIMEOUT_SECONDS)` 를 항상 만족해야 한다. 위반 시 기동이 중단된다.
 > 
 
@@ -305,9 +324,14 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `DRIFT_WINDOW_MINUTES` | `5` | 드리프트 판정 시간 창(분). 이 기간 내 데이터를 집계해 이상 비율 계산. |
-| `DRIFT_THRESHOLD_RATIO` | `0.3` | 창 내 이상 비율이 이 값을 초과하면 드리프트로 판정. 0.3 = 30% 이상 시 경보. |
+| `DRIFT_THRESHOLD_RATIO` | `0.3` | `fixed_threshold` 판정기의 악화 폭 임계값(0~1). baseline(최근 정상 창 12개) 평균 대비 `quality_score`가 이 값보다 크게 떨어지거나 `hallucination_rate`가 이 값보다 크게 오르면 저하로 판정한다. 값이 `quality_windows.detector_config`에 함께 기록된다. 다른 판정기에는 쓰이지 않는다. |
 | `DRIFT_INCIDENT_COOLDOWN_MINUTES` | `15` | 동일 유형 인시던트 중복 생성 방지 쿨다운(분). |
 | `DRIFT_NOTIFY_COOLDOWN_MINUTES` | `30` | 동일 `dedup_key` 알림 재발송 억제 쿨다운(분) (정책 TTL 표). |
+| `DRIFT_SETTLE_SECONDS` | `30` | 창이 닫힌 뒤 판정까지 기다리는 시간(초). 창 종료 직전 요청의 1단계 검사가 끝나기를 기다린다. 창 길이보다 짧아야 한다. 1단계 처리량이 낮아 검사가 밀리면 늘린다 (정책 3.4 판정 시점). |
+| `DRIFT_DETECTORS` | `fixed_threshold:quality_score,fixed_threshold:hallucination_rate` | 판정할 `판정기:지표` 쌍 목록(쉼표 구분). 쌍마다 `quality_windows`에 1행씩 기록한다. 판정기는 `fixed_threshold`·`ks_test`·`embedding_distance`, 지표는 `quality_score`·`hallucination_rate`·`embedding_distance`. 구현체가 등록되지 않은 판정기를 넣으면 기동이 멈춘다. |
+| `DRIFT_INCIDENT_DETECTOR` | `fixed_threshold:quality_score` | 인시던트를 만드는 1쌍. `DRIFT_DETECTORS`에 있어야 한다. 나머지 쌍은 기록만 한다 (정책 3.4). |
+| `CONSOLE_PUBLIC_URL` | `http://localhost:3000` | Slack 알림 본문의 인시던트 링크(`{주소}/incidents?id=...`) 기준 주소. 알림을 받는 사람이 브라우저로 여는 프론트엔드 주소를 넣는다. |
+| `AGENT_URL` | (compose: `http://agent:8004`) | 원인 분석 에이전트 내부 조사 API 주소(api.md 13). Drift Monitor가 인시던트 조사를 맡기고 결과를 저장한 뒤 알린다. 비어 있거나 응답이 없으면 규칙 기반 결과(직전 변경 지목)로 닫는다 (정책 3.5). |
 
 **설정 판단 기준:**
 
@@ -326,12 +350,14 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `AGENT_PORT` | `8004` | — | 원인 분석 에이전트 API 포트. |
-| `AGENT_DB_DSN` | `postgresql+asyncpg://aisv_ro:<PASSWORD>@postgres:5432/aisv` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
+| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
 | `AGENT_MAX_CALLS` | `12` | — | 도구 호출 상한. 초과 시 규칙 기반 결과(`agent_fallback=true`)로 대체 (정책 3.5). |
 | `AGENT_MAX_TOKENS` | `60000` | — | 토큰 소비 상한. 초과 시 동일하게 폴백. |
 
-> Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007).
-`aisv_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
+에이전트는 채점과 같은 `LLM_JUDGE_MODEL`(중형, ADR-015)·`ANTHROPIC_API_KEY`·`LLM_BUDGET_USD`를 쓰고, 시스템 프롬프트는 `CONFIGS_DIR`의 `agent/rca-v1.md`, 단가는 `pricing/`에서 읽는다. `ANTHROPIC_API_KEY`가 비어 있으면 LLM 없이 규칙 기반 결과만 돌려준다. 에이전트 비용은 지출 한도 합계에 들어간다(정책 3.8).
+
+> Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007). 조사 결과·도구 호출 기록 저장은 Drift Monitor가 한다(api.md 13).
+`driftsight_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
 > 
 
 ---
@@ -341,9 +367,25 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `CONSOLE_PORT` | `8002` | — | 관제 콘솔 백엔드 API 포트. frontend 프록시를 통해서만 접근. |
-| `CONSOLE_SECRET_KEY` | *(비어 있음)* | **필수** | 세션 쿠키 서명 키. 최소 32자 이상 랜덤 문자열. |
-| `CONSOLE_ADMIN_EMAIL` | `admin@example.com` | — | 초기 관리자 계정 이메일. |
-| `CONSOLE_ADMIN_PASSWORD` | *(비어 있음)* | **필수** | 초기 관리자 비밀번호. 최소 12자 이상 권장. |
+| `CONSOLE_SECRET_KEY` | *(비어 있음)* | **필수** | 세션 토큰 해시 키. 최소 32자 이상 랜덤 문자열. DB에는 토큰의 HMAC-SHA256 값만 저장한다. 바꾸면 기존 세션이 모두 무효가 된다. |
+| `CONSOLE_ADMIN_USERNAME` | `admin` | — | 시드 계정 아이디. 이메일은 수집하지 않는다(policies.md 1.1). |
+| `CONSOLE_ADMIN_DISPLAY_NAME` | *(비어 있음)* | — | 시드 계정 표시 이름. |
+| `CONSOLE_ADMIN_PASSWORD` | *(비어 있음)* | **필수** | 시드 계정 비밀번호. 12자 이상. 시드 스크립트 실행 시에만 읽는다. |
+| `RAG_INTERNAL_URL` | `http://rag:8000` | — | 콘솔이 주입 회차를 시작할 때 호출하는 RAG 주소(api.md 12.3). |
+| `RAG_INTERNAL_TOKEN` | *(비어 있음)* | — | RAG 절과 같은 값. 콘솔에 없으면 주입 실행 API가 `503 INJECTION_UNAVAILABLE`을 돌려준다. 시나리오 목록·회차 조회는 그대로 동작한다. |
+| `CONFIGS_DIR` | `configs` | — | 콘솔은 `configs/scenarios/`의 시나리오 파일과 검증용 프롬프트·모델 목록을 읽는다. |
+| `EXPERIMENT_RESULTS_DIR` | `docs/experiments/results` | — | 실험 지표 API(api.md 8.2)가 읽는 결과 파일 디렉터리. 채점자 신뢰도는 `B/{YYYYMMDD}-judge-reliability-{실험명}-s{seed}/metrics.json`을 읽는다. compose는 읽기 전용으로 마운트한다. |
+| `WORKER_ONNX_THRESHOLD` · `WORKER_SAMPLE_RATE` | `0.6` · `0.05` | — | Worker 절과 같은 값. 콘솔에서 라우팅 정책을 바꾼 이력이 없을 때 현재 정책 조회(api.md 6.1.1)가 이 초기값을 돌려준다. 이력이 있으면 `versions`(kind=`routing`)가 우선한다(policies.md 3.2). |
+| `CONSOLE_PUBLIC_URL` | `http://localhost:3000` | — | Drift Monitor 절과 같은 값. 알림 미리보기(api.md 7.3)의 인시던트 링크 기준 주소. |
+| `SLACK_WEBHOOK_URL_QUALITY` | *(비어 있음)* | — | Drift Monitor 절과 같은 값. 콘솔은 설정 여부(`webhookConfigured`)만 응답하고 URL은 내보내지 않는다. 콘솔은 발송하지 않는다. |
+
+**시드 계정 생성·비활성화** (회원가입 없음, policies.md 1.1):
+
+```bash
+cd backend
+uv run python -m src.console.seed                  # 없으면 생성, 비밀번호가 바뀌었으면 갱신 + 전체 세션 폐기
+uv run python -m src.console.seed --disable admin  # 비활성화 + 전체 세션 폐기(같은 트랜잭션)
+```
 
 **Secret Key 생성:**
 
@@ -382,7 +424,7 @@ openssl rand -hex 32
 
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `SLACK_WEBHOOK_URL_QUALITY` | *(비어 있음)* | **필수** | 품질 드리프트 경보 채널 (`#quality`). |
+| `SLACK_WEBHOOK_URL_QUALITY` | *(비어 있음)* | **필수** | 품질 드리프트 경보 채널 (`#quality`). 비어 있으면 Drift Monitor가 경고를 남기고 알림 없이 동작한다(인시던트는 정상 생성, 정책 3.6). |
 | `SLACK_WEBHOOK_URL_OPS` | *(비어 있음)* | 권장 | 운영 이상 경보 채널 (`#ops`). 없으면 `QUALITY` URL 재사용. |
 
 > **두 채널을 반드시 분리한다.** 섞이면 시연 중 운영 경보가 품질 알림처럼 보인다 (텔레메트리 문서 7.2).
@@ -415,7 +457,7 @@ grep -E "^(POSTGRES_PASSWORD|ANTHROPIC_API_KEY|CONSOLE_SECRET_KEY|CONSOLE_ADMIN_
 | --- | --- |
 | `POSTGRES_PASSWORD` | `docker compose up` 시작 거절 |
 | `ANTHROPIC_API_KEY` | RAG 생성·2단계 LLM 검사·에이전트 기능 전면 불가 |
-| `CONSOLE_SECRET_KEY` | 세션 쿠키 서명 불가 → 로그인 오류 |
+| `CONSOLE_SECRET_KEY` | 콘솔 API 기동 거절 → 로그인 불가 |
 | `CONSOLE_ADMIN_PASSWORD` | 관제 콘솔 초기 계정 생성 실패 |
 | `GF_SECURITY_ADMIN_PASSWORD` | Grafana 기본 비밀번호(`admin`)로 노출 |
 | `SLACK_WEBHOOK_URL_QUALITY` | 드리프트 경보 미발송 — 시연 중 알림 흐름 단절 |

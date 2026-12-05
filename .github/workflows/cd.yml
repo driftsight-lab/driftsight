@@ -83,7 +83,7 @@ jobs:
           username: root
           key: ${{ secrets.VULTR_SSH_KEY }}
           source: ".env"
-          target: "/opt/aisv-team17/"
+          target: "/opt/driftsight/"
           overwrite: true
 
       - name: SSH 배포
@@ -95,7 +95,7 @@ jobs:
           key: ${{ secrets.VULTR_SSH_KEY }}
           script: |
             set -e
-            cd /opt/aisv-team17
+            cd /opt/driftsight
 
             # .env 파일 권한 설정 (ADR-021)
             chmod 600 .env

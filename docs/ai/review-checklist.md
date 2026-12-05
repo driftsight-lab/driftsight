@@ -98,7 +98,7 @@ Each item states only what to compare and where the grounds are. The judgment cr
 | --- | --- | --- | --- |
 | H1 | No secrets in code, config, tests, or docs | `git grep -nE "password=\|api_key=\|ANTHROPIC_API_KEY=\|ghp_\|github_pat_\|BEGIN.*PRIVATE"` | `CLAUDE.md` §0 |
 | H2 | `NEXT_PUBLIC_` environment variables contain no secrets | env var names | `frontend/CLAUDE.md` §6 |
-| H3 | Agent uses only the read-only DB account (`aisv_ro`) | agent DB DSN config | ADR-007, `backend/CLAUDE.md` §8 |
+| H3 | Agent uses only the read-only DB account (`driftsight_ro`) | agent DB DSN config | ADR-007, `backend/CLAUDE.md` §8 |
 
 ---
 
