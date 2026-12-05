@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from src.drift.fixed_threshold import FixedThresholdDetector
+from src.drift.ks_test import DEFAULT_ALPHA, KsTestDetector
 from src.drift.settings import DriftSettings, Pair
 from src.interfaces.protocols import DriftDetector
 
@@ -41,7 +42,12 @@ def fixed_threshold(metric: str, settings: DriftSettings) -> DetectorBinding:
     return DetectorBinding(FixedThresholdDetector(metric, threshold), {"threshold": threshold})
 
 
-REGISTRY: dict[str, Factory] = {"fixed_threshold": fixed_threshold}
+def ks_test(metric: str, settings: DriftSettings) -> DetectorBinding:
+    """KS 검정 판정기(`AI-MDL`). `alpha` 초기값은 과제 C 실험에서 조정한다."""
+    return DetectorBinding(KsTestDetector(metric), {"alpha": DEFAULT_ALPHA})
+
+
+REGISTRY: dict[str, Factory] = {"fixed_threshold": fixed_threshold, "ks_test": ks_test}
 
 
 def build_bindings(
