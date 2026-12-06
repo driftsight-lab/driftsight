@@ -1,0 +1,32 @@
+# 과제 D 원인 변경 지목 오프라인 평가 (이슈 #147)
+# 근거: docs/experiments/protocol.md > 과제 D, docs/experiments/injection-scenarios.md > 3.2 · 5,
+#       docs/specs/erd.md > incidents · agent_steps · injection_events, docs/specs/policies.md > 3.5
+
+experiment: d-offline-v1
+
+# 경로는 model/ 에서 실행하는 기준. 덤프는 과제 C와 같은 것을 쓴다(drift_export).
+# 인시던트별 예측·평가자 CSV 양식·판정 자료는 커밋하지 않는 /models/ 아래에 둔다.
+dump_dir: ../models/drift-offline/dump
+results_root: ../docs/experiments/results/D
+predictions_root: ../models/agent-rca
+
+# 회차 구분 (injection_runs.scenario_id). 대조 회차는 정답 변경이 없어 평가하지 않는다
+control_scenario: SCN-000
+scenarios: [SCN-001, SCN-002, SCN-003, SCN-004, SCN-005]
+
+# Top-k (protocol.md > 과제 D: Top-1 · Top-3)
+top_k: 3
+
+# 규칙 기반 기준선 (policies.md > 3.5, backend src/agent/result.py · scope.py)
+baseline:
+  lookback_hours: 24             # 조사 범위: estimated_start_at 기준 직전 24시간
+  non_cause_kinds: [notification]  # 원인 후보에서 제외하는 변경 종류 (policies.md > 3.3)
+
+# 저하 확인 표시용 — 과제 C와 같은 기준으로 evaluations에서 다시 계산한다
+# (configs/drift/c_offline.yaml과 같은 값, protocol.md > 과제 C 절차 3)
+warmup_minutes: 60
+degradation:
+  pre_minutes: 30
+  post_minutes: 60
+  alpha: 0.05
+  min_increase: 0.02
