@@ -1,7 +1,7 @@
 """임베딩 거리 판정기 — 판정 규칙(ADR-029)과 DriftVerdict 불변식(interfaces.md > 7.4).
 
-공통 계약 테스트 `check_drift_detector`는 임베딩 없는 창을 넘기므로 이 판정기에는 쓰지 않는다.
-같은 불변식을 여기서 따로 검사한다. 계약 테스트 데이터 보완은 Monitor 임베딩 연결 작업에서 한다.
+공통 계약 테스트 `check_drift_detector`는 임베딩이 있는 창으로 이 판정기도 검사한다.
+DriftVerdict 불변식은 경계 사례마다 여기서도 따로 검사한다.
 """
 
 import copy
@@ -16,6 +16,7 @@ from src.drift.embedding_distance import EmbeddingDistanceDetector
 from src.interfaces.exceptions import DriftConfigError, DriftInputError
 from src.interfaces.protocols import DriftDetector
 from src.interfaces.types import DriftDetectorName, DriftMetric, WindowStats
+from tests.interfaces.contract import check_drift_detector
 
 DIM = 384  # all-MiniLM-L6-v2 (erd.md > embeddings)
 CFG = {"threshold": 0.1}
@@ -63,6 +64,10 @@ def test_protocol_and_identifiers() -> None:
     assert isinstance(det, DriftDetector)
     assert det.name == DriftDetectorName.EMBEDDING_DISTANCE == "embedding_distance"
     assert det.required_metric == DriftMetric.EMBEDDING_DISTANCE == "embedding_distance"
+
+
+def test_passes_drift_detector_contract() -> None:
+    check_drift_detector(EmbeddingDistanceDetector(), CFG)
 
 
 def test_same_direction_is_zero_distance() -> None:

@@ -11,10 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.drift.detectors import DetectorBinding
+from src.drift.embedding_distance import EmbeddingDistanceDetector
 from src.drift.monitor import DriftMonitor, RecordedWindow
 from src.drift.window import Window
 from src.shared.models import QualityWindow
-from tests.drift.factory import Factory, add_scored_trace, add_window, factory
+from tests.drift.factory import Factory, add_embedding, add_scored_trace, add_window, factory
 from tests.drift.fakes import FakeDetector
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -124,7 +125,8 @@ async def test_detector_input_error_skips_only_that_pair(factory: Factory) -> No
     broken = FakeDetector("embedding_distance", "embedding_distance", raises=True)
     await baseline(factory, (ok.name, ok.required_metric), (broken.name, broken.required_metric))
     await fill(factory, 30)
-    recorded = await monitor(factory, ok, broken).evaluate(WIN)
+    # 임베딩 지표 판정기가 있으면 Monitor는 임베딩 모델 이름이 필요하다
+    recorded = await monitor(factory, ok, broken, embedding_model="m@r").evaluate(WIN)
 
     assert [r.binding.name for r in recorded] == ["fixed_threshold"]
     assert [r.detector_name for r in await rows(factory) if r.window_start == T0] == [
@@ -157,3 +159,61 @@ async def test_tick_fills_due_windows_after_last_recorded(factory: Factory) -> N
 
     assert [r.window.start for r in recorded] == [T0, T0 + W, T0 + 2 * W]
     assert await monitor(factory, det, now=lambda: now).tick() == []
+
+
+MODEL = "sentence-transformers/all-MiniLM-L6-v2@rev"
+DIM = 384
+
+
+def axis(i: int) -> list[float]:
+    v = [0.0] * DIM
+    v[i] = 1.0
+    return v
+
+
+async def test_embedding_distance_uses_same_model_embeddings_only(factory: Factory) -> None:
+    """임베딩 거리 판정기: 같은 model_name 임베딩만 창 집계·baseline에 들어간다."""
+    pair = ("embedding_distance", "embedding_distance")
+    async with factory() as s, s.begin():
+        for i in range(12):  # baseline 창 12개, 창마다 같은 방향 임베딩 3건(합계 36 ≥ 30)
+            start = T0 - W * (i + 1)
+            await add_window(s, start, metric=pair[1], detector=pair[0], mean_score=None)
+            for j in range(3):
+                pk = await add_scored_trace(s, start + timedelta(seconds=j), stage1=0.1)
+                await add_embedding(s, pk, axis(0), model_name=MODEL)
+        for j in range(30):  # 현재 창: 같은 모델은 직교 방향, 다른 모델은 baseline 방향
+            pk = await add_scored_trace(s, T0 + timedelta(seconds=j), stage1=0.1)
+            await add_embedding(s, pk, axis(1), model_name=MODEL)
+            pk = await add_scored_trace(s, T0 + timedelta(seconds=j, milliseconds=500), stage1=0.1)
+            await add_embedding(s, pk, axis(0), model_name="other-model")
+
+    mon = DriftMonitor(
+        factory,
+        [DetectorBinding(EmbeddingDistanceDetector(), {"threshold": 0.5})],
+        window_sec=300,
+        settle_sec=30,
+        embedding_model=MODEL,
+    )
+    recorded = await mon.evaluate(WIN)
+
+    (row,) = recorded
+    # 다른 모델 임베딩이 섞였다면 중심점이 45°가 되어 거리 ≈ 0.29
+    assert row.verdict["deferred"] is False
+    assert row.verdict["drift_score"] == pytest.approx(1.0)
+    assert row.verdict["is_drift"] is True
+    assert row.record.sample_count == 60
+
+
+async def test_embedding_distance_defers_without_embeddings(factory: Factory) -> None:
+    pair = ("embedding_distance", "embedding_distance")
+    await baseline(factory, pair)
+    await fill(factory, 40)  # 점수만 있고 임베딩 없음
+    mon = DriftMonitor(
+        factory,
+        [DetectorBinding(EmbeddingDistanceDetector(), {"threshold": 0.5})],
+        window_sec=300,
+        settle_sec=30,
+        embedding_model=MODEL,
+    )
+    (row,) = await mon.evaluate(WIN)
+    assert row.verdict["deferred"] is True and row.verdict["drift_score"] is None
