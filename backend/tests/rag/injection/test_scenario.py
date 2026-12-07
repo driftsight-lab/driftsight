@@ -51,15 +51,51 @@ def _reasons(tmp_path: Path, data: dict[str, object], name: str = "SCN-001-x.yam
     return " | ".join(exc.value.reasons)
 
 
-def test_repository_scn001_is_valid() -> None:
-    catalog = ConfigCatalog.from_dir(CONFIGS, chunk_size=200)
-    scn = load_scenario("SCN-001", CONFIGS / "scenarios", catalog)
+KIND = {"prompt": "prompt", "model": "model", "top_k": "retrieval", "index_drop_ratio": "retrieval"}
+REPO_SCENARIOS = sorted(scenario_files(CONFIGS / "scenarios"))
 
-    assert scn.label == 1 and scn.seed == 42
-    assert [e.at_minute for e in scn.events] == [20, 30]
-    assert [e.is_decoy for e in scn.events] == [True, False]
-    assert scn.events[1].change == {"prompt": "rag-qa-v1-terse"}
+
+def _repo(scenario_id: str):  # type: ignore[no-untyped-def]
+    catalog = ConfigCatalog.from_dir(CONFIGS, chunk_size=200)
+    return load_scenario(scenario_id, CONFIGS / "scenarios", catalog)
+
+
+def test_repository_has_runnable_scenarios() -> None:
+    # 반복 실행 대상 4종 (injection-scenarios.md > 9.4). SCN-002 보류, SCN-004 제외
+    assert REPO_SCENARIOS == ["SCN-000", "SCN-001", "SCN-003", "SCN-005"]
+
+
+@pytest.mark.parametrize("scenario_id", REPO_SCENARIOS)
+def test_repository_scenario_is_valid(scenario_id: str) -> None:
+    scn = _repo(scenario_id)
+    assert scn.baseline["top_k"] == 4 and scn.baseline["chunk_size"] == 200  # 배포 값
     assert len(scn.content_hash) == 64 and scn.warnings == ()
+
+
+@pytest.mark.parametrize("scenario_id", [s for s in REPO_SCENARIOS if s != "SCN-000"])
+def test_repository_decoys_follow_rule_4(scenario_id: str) -> None:
+    """정답 5~15분 전 디코이 1건 이상 + 정답 1분 뒤 다른 종류 디코이 1건 (5.2 규칙 4)."""
+    scn = _repo(scenario_id)
+    (real,) = [e for e in scn.events if not e.is_decoy]
+    decoys = [e for e in scn.events if e.is_decoy]
+    before = [e for e in decoys if 5 <= real.at_minute - e.at_minute <= 15]
+    after = [e for e in decoys if e.at_minute == real.at_minute + 1]
+    assert before and len(after) == 1
+    real_kinds = {KIND[k] for k in real.change}
+    assert {KIND[k] for k in after[0].change}.isdisjoint(real_kinds)  # 정답을 되돌리지 않는다
+    assert all(set(e.change) <= {"prompt", "model"} for e in decoys)  # D-NOOP만
+
+
+def test_repository_scn001_answer_event() -> None:
+    scn = _repo("SCN-001")
+    assert scn.label == 1 and scn.seed == 42
+    (real,) = [e for e in scn.events if not e.is_decoy]
+    assert real.at_minute == 30 and real.change == {"prompt": "rag-qa-v1-terse"}
+
+
+def test_repository_control_has_no_events() -> None:
+    scn = _repo("SCN-000")
+    assert scn.label == 0 and scn.events == ()
 
 
 def test_catalog_excludes_judge_prompts() -> None:

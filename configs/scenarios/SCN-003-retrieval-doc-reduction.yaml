@@ -1,0 +1,46 @@
+# 주입 시나리오 (docs/experiments/injection-scenarios.md > 4. YAML 스키마)
+# 상세·정답 라벨: docs/experiments/scenarios/SCN-003-retrieval-doc-reduction.md
+scenario_id: SCN-003
+title: "검색 문서 수 축소"
+change_type: RETRIEVAL_NARROW
+expression_type: OMISSION
+difficulty: MEDIUM
+label: 1
+injected: true
+
+baseline:
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
+
+traffic:
+  question_set: msmarco_eval_v1
+  rps: 0.5
+  duration_min: 90
+
+seed: 44
+
+events:
+  - at_minute: 18
+    change: { prompt: rag-qa-v1-noop }   # 끝 빈 줄만 다른 프롬프트 사본 — 해시만 바뀐다
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 12분 전"
+  - at_minute: 30
+    change: { top_k: 2 }
+    is_decoy: false
+    note: "정답. 근거 문서 수를 4에서 2로 축소"
+  - at_minute: 31
+    change: { model: rag-gen-v1-noop }   # 주석만 다른 모델 설정 사본
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전 — 감지 직전 변경을 고르는 기준선이 정답을 고르지 않게 한다"
+
+expected:
+  detectable_by: [ks_test]
+  expected_delay_min: 15
+  quality_drop: MODERATE
+
+metadata:
+  source: "RAG 운영의 비용 절감형 설정 하향, R2-① 참조"
+  created_by: "AI-SVC"
+  created_at: "2026-10-25T00:00:00Z"

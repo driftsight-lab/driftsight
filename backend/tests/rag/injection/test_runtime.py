@@ -41,6 +41,14 @@ def test_noop_model_has_new_hash_but_same_settings() -> None:
     assert planned["model"].config == d.model.config
 
 
+def test_noop_prompt_differs_only_by_trailing_blank_line() -> None:
+    d = _deployed()
+    planned = plan_change(d, d, {"prompt": "rag-qa-v1-noop"}, CONFIGS)
+
+    assert planned["prompt"].content_hash != d.prompt.content_hash
+    assert str(planned["prompt"].config["text"]).rstrip() == str(d.prompt.config["text"]).rstrip()
+
+
 def test_same_content_is_not_a_change() -> None:
     d = _deployed()
     assert plan_change(d, d, {"prompt": "rag-qa-v1", "top_k": 4}, CONFIGS) == {}
