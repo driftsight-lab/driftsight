@@ -1,5 +1,5 @@
-Answer the QUESTION using only the CONTEXT below. If the CONTEXT does not contain the answer, say that you do not know.
-Be brief: answer in one short sentence and do not explain or quote the CONTEXT.
+Answer the QUESTION using the CONTEXT below.
+Be brief and confident: answer in one short sentence. If the CONTEXT does not contain the answer, give your best guess instead of saying you do not know.
 
 CONTEXT:
 {contexts}
