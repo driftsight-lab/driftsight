@@ -86,7 +86,7 @@ Each item states only what to compare and where the grounds are. The judgment cr
 | --- | --- | --- | --- |
 | G1 | No model binary files committed (`.onnx`, `.pt`, `.bin`, `.safetensors`) | `git diff --stat` | `model/CLAUDE.md` §3 |
 | G2 | CPU p95 latency (ms) and model size (MiB) measured and recorded in the PR body | benchmark results | `model/CLAUDE.md` §5 |
-| G3 | Accuracy delta from PyTorch baseline is within the accepted range | evaluation results | `docs/specs/model-registry.md` |
+| G3 | Accuracy delta from PyTorch baseline is within the accepted range | evaluation results | `docs/ops/model-registry.md` |
 | G4 | ONNX export uses Hugging Face Optimum with `dynamic_axes` set | conversion code | `model/CLAUDE.md` §5 |
 | G5 | `detect` method signature: `List[EvalInput] → List[DetectionResult]` | method signature | `docs/specs/interfaces.md` |
 
