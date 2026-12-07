@@ -1,4 +1,4 @@
-"""과제 C 오프라인 재판정용 DB 덤프 — 주입 실험 회차 데이터를 읽기 전용으로 JSONL에 내린다.
+"""과제 C·D 오프라인 평가용 DB 덤프 — 주입 실험 회차 데이터를 읽기 전용으로 JSONL에 내린다.
 
 - 접속: 환경 변수 `EXPERIMENT_DB_DSN`(읽기 전용 계정). `postgresql+asyncpg://` 형식도 받는다.
   DSN·비밀번호는 파일과 로그에 남기지 않는다. 트랜잭션은 READ ONLY로 연다.
@@ -9,6 +9,8 @@
   `runs.jsonl` · `events.jsonl` · `traces.jsonl` · `evaluations.jsonl` · `version_changes.jsonl` ·
   `quality_windows.jsonl` · `embeddings.jsonl`(trace_pk·model_name·행 번호) + `embeddings.npy`
   (float32, 384차원) · `manifest.json`. 임베딩은 크기 때문에 JSONL 대신 npy로 둔다.
+  과제 D용으로 `incidents.jsonl`(회차 범위 안에서 감지된 인시던트) · `agent_steps.jsonl`(그
+  인시던트의 도구 호출 기록) · `versions.jsonl`(버전 이름·종류, 설정 전문 제외)도 내린다.
 
 재현 명령 (model/ 에서):
     EXPERIMENT_DB_DSN=postgresql://driftsight_ro:<PASSWORD>@localhost:5433/driftsight \
@@ -98,6 +100,38 @@ WHERE EXISTS (
       AND qw.window_start < r.ended_at
 )
 ORDER BY qw.window_start, qw.metric, qw.detector_name
+""",
+    # 과제 D(#147): 인시던트·에이전트 조사 기록. 회차 범위 안에서 감지된 인시던트만
+    "incidents": _RUNS
+    + """
+SELECT i.id, i.metric, i.detector_name, i.trigger_window_id, i.detected_at, i.estimated_start_at,
+       i.status, i.agent_result, i.agent_fallback, i.top1_version_change_id, i.resolved_at,
+       i.created_at, i.updated_at
+FROM incidents i
+WHERE EXISTS (
+    SELECT 1 FROM r
+    WHERE i.detected_at >= r.started_at - make_interval(mins => %(warmup)s::int)
+      AND i.detected_at < r.ended_at
+)
+ORDER BY i.detected_at, i.id
+""",
+    "agent_steps": _RUNS
+    + """
+SELECT s.id, s.incident_id, s.step_no, s.tool_name, s.tool_args, s.tool_result, s.error_message,
+       s.input_tokens, s.output_tokens, s.created_at
+FROM agent_steps s
+JOIN incidents i ON i.id = s.incident_id
+WHERE EXISTS (
+    SELECT 1 FROM r
+    WHERE i.detected_at >= r.started_at - make_interval(mins => %(warmup)s::int)
+      AND i.detected_at < r.ended_at
+)
+ORDER BY s.incident_id, s.step_no
+""",
+    "versions": """
+SELECT id, kind, name, content_hash, source_path, created_at
+FROM versions
+ORDER BY id
 """,
 }
 
