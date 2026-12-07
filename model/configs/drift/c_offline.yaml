@@ -1,0 +1,51 @@
+# 과제 C 드리프트 판정 3방식 오프라인 재판정 (이슈 #145)
+# 근거: docs/experiments/protocol.md > 과제 C, docs/adr/0029-replaceable-drift-detectors.md,
+#       docs/specs/policies.md > 3.4 드리프트 감지, docs/experiments/injection-scenarios.md > 9.4
+
+experiment: c-offline-v1
+
+# 경로는 model/ 에서 실행하는 기준. 덤프·창별 예측은 커밋하지 않는 /models/ 아래에 둔다.
+dump_dir: ../models/drift-offline/dump
+results_root: ../docs/experiments/results/C
+predictions_root: ../models/drift-offline
+
+# 회차 구분 (injection_runs.scenario_id)
+control_scenario: SCN-000
+scenarios: [SCN-001, SCN-002, SCN-003, SCN-004, SCN-005]
+# protocol 기준: 시나리오당 10회, 대조 10회 중 5회로 보정 (protocol.md > 과제 C 절차 1·2)
+runs_per_scenario: 10
+control_runs: 10
+calibration_control_runs: 5
+# 대조 회차가 1회뿐이면 회차 시작 후 이 시각까지를 보정, 이후를 평가에 쓴다
+single_control_split_minutes: 45
+
+# 회차 직전 준비 트래픽 구간(injection_run_id가 NULL). baseline에 넣는다 (docs/ops/docker.md > 3.6)
+warmup_minutes: 60
+
+# 시간 창 (protocol.md > 과제 C 변수). baseline은 60분 분량으로 비례 조정 (policies.md > 3.4)
+windows:
+  time_5m: {kind: time, size: 300, baseline_windows: 12}
+  time_15m: {kind: time, size: 900, baseline_windows: 4}
+  count_150: {kind: count, size: 150, baseline_windows: 12}  # N=150 (0.5 rps × 5분, E-3)
+
+# 판정기 × 지표. primary=false는 보조 계산 (3방식 비교표 기본은 quality_score)
+methods:
+  - {detector: fixed_threshold, metric: quality_score, primary: true}
+  - {detector: ks_test, metric: quality_score, primary: true}
+  - {detector: embedding_distance, metric: embedding_distance, primary: true}
+  - {detector: fixed_threshold, metric: hallucination_rate, primary: false}
+
+# 민감도 3단계. KS는 α 고정이라 보정 없이 평가만 한다
+sensitivity:
+  quantiles: [0.95, 0.99, 0.999]   # fixed_threshold · embedding_distance 임계값 = 정상 창 drift_score 분위수
+  alphas: [0.05, 0.01, 0.001]      # ks_test
+
+# 저하 확인 (protocol.md > 과제 C 절차 3, 제안 기준)
+degradation:
+  pre_minutes: 30
+  post_minutes: 60
+  alpha: 0.05
+  min_increase: 0.02
+
+# 임베딩 모델(embeddings.model_name). null이면 덤프에서 가장 많은 값을 쓴다
+embedding_model: null
