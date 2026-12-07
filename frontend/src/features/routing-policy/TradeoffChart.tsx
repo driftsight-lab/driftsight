@@ -21,6 +21,8 @@ import { perDay, sameValue } from './data';
 import type { RoutingSimulation } from './types';
 
 // 차트 색은 globals.css의 CSS 변수(디자인 토큰)를 쓴다. `r`이 클수록 진한 선이다.
+// 범례 아이콘은 투명도를 반영하지 않아 선마다 점선 모양을 달리해 범례에서도 구분한다.
+const DASHES = ['', '8 4', '4 4', '2 3', '12 4 2 4', '1 3'];
 const COLOR = {
   line: 'var(--chart-line)',
   selected: 'var(--chart-drift)',
@@ -135,7 +137,7 @@ export function TradeoffChart({
           />
           <Tooltip content={<PointTooltip />} />
           <Legend verticalAlign="top" height={28} />
-          {series.map((s) => (
+          {series.map((s, i) => (
             <Line
               key={s.sampleRate}
               data={s.points}
@@ -143,6 +145,8 @@ export function TradeoffChart({
               name={`r ${percent(s.sampleRate, 0)}`}
               stroke={COLOR.line}
               strokeOpacity={0.3 + 0.7 * (s.sampleRate / maxRate)}
+              strokeDasharray={DASHES[i % DASHES.length]}
+              legendType="plainline"
               dot={{ r: 3 }}
               isAnimationActive={false}
             />
