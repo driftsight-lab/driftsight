@@ -48,10 +48,17 @@ def _centroid(vectors: Sequence[Sequence[float]]) -> list[float]:
     if dim == 0 or any(len(v) != dim for v in vectors):
         raise DriftInputError("embeddings must share one non-zero dimension")
     n = len(vectors)
-    return [math.fsum(col) / n for col in zip(*vectors, strict=True)]
+    try:
+        return [math.fsum(col) / n for col in zip(*vectors, strict=True)]
+    except (ValueError, OverflowError) as exc:  # 한 성분에 inf와 -inf가 함께 있으면 fsum이 실패
+        raise DriftInputError("embeddings contain non-finite values") from exc
 
 
 def _cosine_distance(a: Sequence[float], b: Sequence[float]) -> float:
+    # NaN·무한대가 섞이면 cos가 NaN이 되고 max(0.0, nan)이 0.0을 돌려 "정상 창"으로 기록된다.
+    # 정상 창은 baseline·자동 종료에 쓰이므로 판정 대신 입력 오류로 그 판정기만 건너뛴다
+    if not all(math.isfinite(x) for x in (*a, *b)):
+        raise DriftInputError("embeddings contain non-finite values")
     norm = math.sqrt(math.sumprod(a, a)) * math.sqrt(math.sumprod(b, b))
     if norm == 0.0:
         raise DriftInputError("centroid has zero norm")
