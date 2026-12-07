@@ -753,7 +753,7 @@ erDiagram
 **비고**
 
 - Top-1 정확도 자동 채점은 `incidents.top1_version_change_id = injection_events.version_change_id AND is_decoy = false` 조인으로 계산한다.
-- `is_decoy=true` 이벤트를 섞는 이유는 "하락 직전 변경을 고르는" 규칙 기반 기준선이 자동으로 정답이 되지 않게 하기 위해서다(ADR-026).
+- `is_decoy=true` 이벤트를 섞는 이유는 "감지 직전 변경을 고르는" 규칙 기반 기준선이 자동으로 정답이 되지 않게 하기 위해서다(ADR-026). 그래서 디코이는 정답 앞뿐 아니라 정답 뒤·감지 전에도 둔다(injection-scenarios.md 5.2 규칙 4).
 - `applied_at`이 NULL인 이벤트가 있으면 해당 회차는 `ABORTED` 처리하고 지표에서 제외한다.
 
 ### 5.6 계정 도메인
