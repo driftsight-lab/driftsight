@@ -314,7 +314,7 @@ SP2에서는 **SCN-001 하나만 수동 주입으로 시연**한다. SP3에서 6
 | 지표 | 산출 방법 | 사용 시나리오 |
 | --- | --- | --- |
 | 탐지율 | 주입 회차 중 인시던트가 생성된 비율 | SCN-001~005 |
-| 탐지 지연 | `incidents.detected_at` − `injection_events.applied_at`(정답) | SCN-001~005 |
+| 탐지 지연 | 온라인: `incidents.detected_at` − `injection_events.applied_at`(정답). 오프라인 재판정은 첫 드리프트 판정 창의 끝 − 주입 시각(protocol.md 과제 C). 두 정의는 policies.md 9.1 | SCN-001~005 |
 | 오탐 횟수 | 정상 구간의 `is_drift=true` 창 수 + `DISMISSED` 인시던트 | **SCN-000** + 각 회차 주입 전 구간 |
 | 판정기 비교 | 같은 창에 대한 3종 판정기의 결과 차이 | 전체 |
 | 시간 창 비교 | 5분 vs 15분 창의 탐지율·오탐 차이 | 전체 (특히 SCN-004) |

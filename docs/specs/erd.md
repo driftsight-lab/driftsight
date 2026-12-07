@@ -555,8 +555,8 @@ erDiagram
 | metric | VARCHAR(50) | CHECK | N | — | 저하가 감지된 지표 |
 | detector_name | VARCHAR(50) | CHECK | N | — | 인시던트를 만든 판정기 |
 | trigger_window_id | BIGINT | FK → quality_windows.id, RESTRICT | N | — | 트리거가 된 집계 창 |
-| detected_at | TIMESTAMPTZ | — | N | — | 감지 시각 |
-| estimated_start_at | TIMESTAMPTZ | — | Y | — | 저하 시작 추정 시각. **탐지 지연 = `detected_at` − `injection_events.applied_at` 계산 기준** |
+| detected_at | TIMESTAMPTZ | — | N | — | 감지 시각. **온라인 탐지 지연 = `detected_at` − `injection_events.applied_at`(정답)** |
+| estimated_start_at | TIMESTAMPTZ | — | Y | — | 저하 시작 추정 시각 |
 | status | VARCHAR(20) | CHECK | N | — | `OPEN` / `INVESTIGATING` / `RESOLVED` / `DISMISSED` |
 | agent_result | JSONB | — | Y | — | 원인 후보 전체 순위·신뢰도·근거(구조화 JSON). Top-3 정확도는 이 배열에서 계산 |
 | agent_fallback | BOOLEAN | — | N | — | 상한 도달로 규칙 기반 결과를 쓴 경우 true |
@@ -586,7 +586,7 @@ erDiagram
 
 - **원인 후보 정규화 설계**: 전체 순위는 `agent_result` JSONB에, 1순위만 `top1_version_change_id` FK로 정규화한다. `incident_candidates` 별도 테이블을 두지 않은 이유는 Top-1 정확도 자동 채점이 FK 조인 1회로 충분하고, 이번 범위에서 후보 수가 적다(3~5개). 후보 목록에 대한 추가 쿼리(예: Top-3 상세 분석)가 필요해지면 정규화를 검토한다.
 - `top1_version_change_id`는 `agent_result`의 1순위 후보와 항상 일치해야 한다(7장 정합성 규칙).
-- `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다.
+- `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 온라인 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다. 인시던트가 없는 오프라인 재판정은 첫 드리프트 판정 창의 끝을 감지 시각으로 쓴다(오프라인 탐지 지연, policies.md 9.1).
 - `agent_fallback=true`인 인시던트는 에이전트 성능 평가 모집단에서 제외한다.
 - **`agent_result` 구조** — 에이전트 결론과 규칙 기반 폴백이 같은 구조를 쓴다(api.md 5.3 `causeCandidates`의 원천).
 

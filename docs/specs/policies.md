@@ -485,7 +485,7 @@ stateDiagram-v2
 | 지표 | 포함 조건 |
 | --- | --- |
 | 2단 구조 비용·누락률 | `evaluations` 전체. 단 실험 구간과 일반 구간을 분리 보고 |
-| 드리프트 탐지율·탐지 지연 | `mode='experiment'`, `status='COMPLETED'` 회차만. **탐지 지연 = `incidents.detected_at` − `injection_events.applied_at`** |
+| 드리프트 탐지율·탐지 지연 | `mode='experiment'`, `status='COMPLETED'` 회차만. **온라인 탐지 지연 = `incidents.detected_at` − `injection_events.applied_at`(정답 이벤트)** — 판정 정착 지연(3.4)이 들어 있다. 인시던트가 없는 오프라인 재판정(`protocol.md` 과제 C)은 **오프라인 탐지 지연 = 첫 드리프트 판정 창의 끝 − 주입 시각**을 쓴다. 두 값은 정착 지연·검사 대기만큼 달라 한 표에서 섞어 비교하지 않는다 |
 | 오탐 횟수 | 주입이 없는 정상 구간에서 `is_drift=true`로 판정된 창 수 + `DISMISSED` 인시던트 |
 | 원인 지목 정확도 | `agent_fallback=false`인 인시던트 × `is_decoy=false`인 주입 이벤트 |
 | 탐지 모델 F1·지연 | 실험 스크립트의 평가 분할 결과. 서비스 DB와 분리 |
