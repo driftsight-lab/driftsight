@@ -165,6 +165,23 @@ def test_zero_norm_centroid_is_input_error() -> None:
         EmbeddingDistanceDetector().judge(current, BASE, CFG)
 
 
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("where", ["current", "baseline"])
+def test_non_finite_embedding_is_input_error(bad: float, where: str) -> None:
+    # backend와 같은 처리: NaN이 정상 창(drift_score 0.0)으로 기록되지 않고 입력 오류가 된다
+    broken = [bad] + E0[1:]
+    current = win([broken] + [E0] * 29) if where == "current" else win([E0] * 30)
+    baseline = [win([broken] + [E0] * 39)] + BASE[1:] if where == "baseline" else BASE
+    with pytest.raises(DriftInputError):
+        EmbeddingDistanceDetector().judge(current, baseline, CFG)
+
+
+def test_opposite_infinities_in_one_component_is_input_error() -> None:
+    current = win([[math.inf] + E0[1:], [-math.inf] + E0[1:]] + [E0] * 28)
+    with pytest.raises(DriftInputError):
+        EmbeddingDistanceDetector().judge(current, BASE, CFG)
+
+
 def test_does_not_mutate_inputs() -> None:
     current, baseline = win([unit((1, 1.0))] * 30), copy.deepcopy(BASE)
     before = copy.deepcopy((current, baseline))
