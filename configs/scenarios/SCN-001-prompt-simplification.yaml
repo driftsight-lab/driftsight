@@ -3,7 +3,7 @@
 scenario_id: SCN-001
 title: "프롬프트 간결화 변경"
 change_type: PROMPT_CHANGE
-expression_type: OMISSION
+expression_type: HALLUCINATION
 difficulty: MEDIUM
 label: 1
 injected: true
@@ -29,7 +29,7 @@ events:
   - at_minute: 30
     change: { prompt: rag-qa-v1-terse }
     is_decoy: false
-    note: "정답. 간결하게 답하라는 지시를 추가해 근거 인용이 빠지게 한다"
+    note: "정답. 간결 지시를 유지한 채 '모르면 모른다고 답하라' 안전 지시를 빼서, 근거가 없어도 추측해 단정적으로 답하게 한다"
 
 expected:
   detectable_by: [ks_test, embedding_distance]
