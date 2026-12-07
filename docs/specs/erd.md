@@ -1295,15 +1295,22 @@ SELECT e.routed_reason,
  WHERE t.started_at >= $1 AND t.started_at < $2  -- traces.started_at 기준
  GROUP BY e.routed_reason;
 
--- 3) 원인 지목 Top-1 정확도 (과제 D)
+-- 3) 원인 지목 Top-1 정확도 (과제 D) — 회차 단위
+--    회차마다 정답 적용 뒤 회차 구간 [started_at, ended_at) 안에서 처음 감지된 인시던트 1건을 잇는다
 SELECT COUNT(*) FILTER (WHERE i.top1_version_change_id = e.version_change_id)::NUMERIC
        / NULLIF(COUNT(*), 0) AS top1_accuracy
-  FROM incidents i
-  JOIN injection_events e ON e.is_decoy = false
-  JOIN injection_runs r   ON r.id = e.run_id
- WHERE i.agent_fallback = false
-   AND r.mode = 'experiment' AND r.status = 'COMPLETED'
-   AND i.detected_at BETWEEN e.applied_at AND e.applied_at + INTERVAL '30 minutes';
+  FROM injection_runs r
+  JOIN injection_events e ON e.run_id = r.id AND e.is_decoy = false
+  JOIN LATERAL (
+       SELECT x.top1_version_change_id, x.agent_fallback, x.agent_result
+         FROM incidents x
+        WHERE x.detected_at >= e.applied_at
+          AND x.detected_at >= r.started_at AND x.detected_at < r.ended_at
+        ORDER BY x.detected_at
+        LIMIT 1) i ON true
+ WHERE r.mode = 'experiment' AND r.status = 'COMPLETED'
+   AND i.agent_fallback = false
+   AND i.agent_result IS NOT NULL;   -- 조사 미완료 제외
 
 -- 4) 창 집계 쿼리 뼈대 (Drift Monitor, traces.started_at 기준)
 SELECT t.trace_id,
