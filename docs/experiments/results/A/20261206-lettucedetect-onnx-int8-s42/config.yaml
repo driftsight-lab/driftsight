@@ -1,0 +1,34 @@
+experiment: lettucedetect-onnx-int8
+model:
+  repo: KRLabsOrg/lettucedect-base-modernbert-en-v1
+  revision: bbd77832f52f9bd87546a3924c032467921f5c34
+  max_length: 4096
+quantize:
+  weight_type: QInt8
+  per_channel: false
+  reduce_range: false
+  op_types_to_quantize: null
+f1:
+  bootstrap_iterations: 1000
+  confidence: 0.95
+  seed: 42
+benchmark:
+  seed: 42
+  samples: 500
+  warmup: 50
+  intra_op_num_threads: 4
+  batch_sizes:
+  - 1
+  - 8
+routing_tau:
+- 0.1
+- 0.3
+- 0.5
+- 0.7
+- 0.9
+inputs:
+  fp32-scores: stage1-scores-ragtruth-test.jsonl
+  int8-scores: stage1-scores-ragtruth-test-int8.jsonl
+  quantize-report: lettucedetect-onnx-int8-quantize.json
+  fp32-bench: benchmark-onnx-fp32.json
+  int8-bench: benchmark-onnx-int8.json
