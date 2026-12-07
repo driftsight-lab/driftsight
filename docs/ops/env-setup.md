@@ -350,7 +350,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `AGENT_PORT` | `8004` | — | 원인 분석 에이전트 API 포트. |
-| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
+| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트가 쓰는 **읽기 전용** DB 계정(`driftsight_ro`) DSN. `<PASSWORD>` 교체 필요. 같은 계정을 실험 분석 덤프도 쓴다(아래 🧪 실험 스크립트). |
 | `AGENT_MAX_CALLS` | `12` | — | 도구 호출 상한. 초과 시 규칙 기반 결과(`agent_fallback=true`)로 대체 (정책 3.5). |
 | `AGENT_MAX_TOKENS` | `60000` | — | 토큰 소비 상한. 초과 시 동일하게 폴백. |
 
@@ -359,6 +359,29 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 > Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007). 조사 결과·도구 호출 기록 저장은 Drift Monitor가 한다(api.md 13).
 `driftsight_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
 > 
+
+실험 분석 덤프 스크립트(`model/`)도 이 계정을 함께 쓴다. 덤프는 `SELECT`만 실행하고 트랜잭션을 READ ONLY로 열어 쓰기 권한이 필요 없다. 그래서 덤프용 비밀번호는 `AGENT_DB_DSN`의 비밀번호와 같다.
+
+---
+
+### 🧪 실험 스크립트 (`model/`)
+
+과제 C·D 오프라인 평가 스크립트(`model/src/evaluate/`)가 로컬 DB에서 주입 실험 회차 데이터를 덤프할 때 쓰는 접속 변수다. 스크립트는 셸 환경 변수만 읽는다. `.env`를 불러오지 않고 compose 서비스도 아니므로 `.env`·`.env.example`에는 넣지 않는다.
+
+| 변수 | 기본값 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `EXPERIMENT_DB_DSN` | *(없음)* | 덤프 시 **필수** | 읽기 전용 계정 `driftsight_ro`의 DSN. 형식 `postgresql://driftsight_ro:<PASSWORD>@localhost:5433/driftsight`. `postgresql+asyncpg://` 형식도 받는다. `5433`은 `POSTGRES_HOST_PORT` 기본값이다. |
+
+```bash
+# model/ 에서, 비밀번호는 별도 터미널에서 입력한다 (파일·셸 기록에 남기지 않는다)
+read -rs -p "driftsight_ro password: " PW; echo
+export EXPERIMENT_DB_DSN="postgresql://driftsight_ro:${PW}@localhost:5433/driftsight"
+uv run python -m src.evaluate.drift_export --config configs/drift/c_offline.yaml
+unset PW EXPERIMENT_DB_DSN
+```
+
+- 덤프가 읽는 테이블: `injection_runs`·`injection_events`·`traces`·`evaluations`·`version_changes`·`quality_windows`·`embeddings`·`incidents`·`agent_steps`. `driftsight_ro`는 `public` 스키마 전체에 SELECT만 있어(기본 권한 포함) 새 테이블도 따로 권한을 주지 않는다.
+- 쓰기 권한이 있는 `DATABASE_URL` 계정은 쓰지 않는다 (ADR-007과 같은 원칙).
 
 ---
 
