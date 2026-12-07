@@ -1,0 +1,26 @@
+# 과제 A — LettuceDetect ONNX FP32 → 동적 INT8 양자화와 FP32 대비 측정
+# 근거: docs/adr/0023-onnx-runtime-serving.md, docs/experiments/protocol.md > 과제 A, 0.4 통계 보고
+# 모델 리비전·max_length는 configs/models/lettucedetect.yaml 값을 쓴다.
+
+# onnxruntime.quantization.quantize_dynamic 인자. 아래 값은 모두 onnxruntime 기본값이다.
+# op_types_to_quantize: null 이면 onnxruntime이 지원하는 연산 전부(MatMul·Gather 등)를 양자화한다.
+quantize:
+  weight_type: QInt8
+  per_channel: false
+  reduce_range: false
+  op_types_to_quantize: null
+
+# 응답 단위 F1 하락폭(INT8 − FP32)의 대응 부트스트랩 신뢰구간 (protocol.md > 0.4)
+f1:
+  bootstrap_iterations: 1000
+  confidence: 0.95
+  seed: 42
+
+# CPU 지연·처리량 (protocol.md > 과제 A > 지표: 예열 50회 후 응답 1건 기준 500회)
+# 서버(Vultr vhp-4c-8gb)가 아닌 PC에서 잰 값은 "로컬 참고값"으로만 보고한다.
+benchmark:
+  seed: 42                  # RAGTruth test에서 500건을 고르는 시드
+  samples: 500
+  warmup: 50
+  intra_op_num_threads: 4   # 4 vCPU 서버 조건에 맞춘다
+  batch_sizes: [1, 8]       # 처리량을 잴 배치 크기. 지연 p50/p95는 배치 1 기준
