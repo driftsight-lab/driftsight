@@ -11,11 +11,21 @@ export function DisagreementList({ items }: { items: Disagreement[] }) {
         <table className="mt-3 w-full text-left text-sm">
           <thead className="text-slate-500">
             <tr className="border-b border-slate-200">
-              <th scope="col" className="py-2 font-normal">MT-Bench 질문</th>
-              <th scope="col" className="py-2 font-normal">비교 모델 (A vs B)</th>
-              <th scope="col" className="py-2 font-normal">사람</th>
-              <th scope="col" className="py-2 font-normal">LLM</th>
-              <th scope="col" className="py-2 font-normal">LLM (순서 바꿈)</th>
+              <th scope="col" className="py-2 font-normal">
+                MT-Bench 질문
+              </th>
+              <th scope="col" className="py-2 font-normal">
+                비교 모델 (A vs B)
+              </th>
+              <th scope="col" className="py-2 font-normal">
+                사람
+              </th>
+              <th scope="col" className="py-2 font-normal">
+                LLM
+              </th>
+              <th scope="col" className="py-2 font-normal">
+                LLM (순서 바꿈)
+              </th>
             </tr>
           </thead>
           <tbody>

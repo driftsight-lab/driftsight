@@ -6,11 +6,7 @@ export const metadata: Metadata = {
   description: 'LLM 서비스 품질 관제 콘솔',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko">
       <body>{children}</body>
