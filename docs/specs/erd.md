@@ -377,7 +377,7 @@ erDiagram
 
 **비고**
 
-- `source`를 나눈 이유는 평가 때문이다. 주입 실험의 Top-1 정확도는 `source='injection'` 행을 정답으로 삼고, `deploy`·`console` 행은 디코이로 함께 후보에 올라간다(ADR-026).
+- `source`를 나눈 이유는 평가 때문이다. 주입 실험의 정답과 디코이는 모두 `source='injection'` 행이고 `injection_events.is_decoy`로 구분한다. 정답은 `is_decoy=false` 이벤트가 가리키는 행이다. 같은 조사 범위의 `deploy`·`console` 행도 원인 후보에 함께 올라가 오답 후보가 된다(ADR-026).
 - 시간 정밀도가 곧 탐지 지연 측정의 정밀도이므로 `changed_at`은 적용 완료 시각을 밀리초까지 기록한다.
 
 ### 5.3 검사 도메인
@@ -637,7 +637,8 @@ erDiagram
 
 **비고**
 
-- 이 테이블의 행 수와 토큰 합계가 과제 D의 "조사 1건당 호출 수·비용" 지표다.
+- 이 테이블의 행 수가 과제 D의 "조사 1건당 도구 호출 수"다. 행은 도구를 호출한 LLM 턴만 남기므로 `input_tokens`·`output_tokens` 합계는 도구 호출 턴의 합계다.
+- 조사 1건의 토큰·비용은 최종 결론 호출까지 포함한 `incidents.agent_result.usage`를 쓴다. 정책의 토큰 상한(policies.md 3.5)과 같은 기준이다.
 - 에이전트는 read-only 계정으로 조회만 하고, 이 테이블에 쓰는 주체는 에이전트를 호출한 서비스 코드다(ADR-007).
 
 #### notifications

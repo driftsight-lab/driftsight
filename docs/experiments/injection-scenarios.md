@@ -321,7 +321,7 @@ SP2에서는 **SCN-001 하나만 수동 주입으로 시연**한다. SP3에서 6
 | Top-1 정확도 | `incidents.top1_version_change_id` = 정답 `version_change_id` | SCN-001~005 |
 | Top-3 정확도 | `agent_result`의 상위 3개 안에 정답 포함 | SCN-001~005 |
 | 기준선 대비 | 규칙 기반(직전 변경 지목)의 정확도와 비교 | SCN-001~005 (디코이가 있어야 의미) |
-| 조사 비용 | `agent_steps`의 호출 수·토큰 합계 | SCN-001~005 |
+| 조사 비용 | 도구 호출 수는 `agent_steps` 행 수, 토큰·비용은 `incidents.agent_result.usage`(결론 호출 포함, policies.md 3.5) | SCN-001~005 |
 
 **오탐 측정에 SCN-000이 필수다.** 주입 회차의 주입 전 구간만으로는 표본이 부족하다.
 
