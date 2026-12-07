@@ -1,6 +1,6 @@
 // docs/specs/api.md > 8.2 채점자 신뢰도 조회 응답(data)
-// confusionMatrix·disagreements[] 원소의 필드는 api.md에 아직 정의되지 않아,
-// model/src/evaluate/judge_reliability.py가 만드는 구조를 그대로 따른다.
+// - 비율 필드는 계산할 수 없으면 null이다.
+// - 결과가 없으면 sampleCount: 0, runId·지표 null, disagreements []다.
 
 export type Verdict = 'A' | 'B' | 'tie';
 
@@ -19,19 +19,21 @@ export interface Disagreement {
   turn: number;
   human: Verdict;
   judge: Verdict;
+  /** 두 답변 순서를 바꿔 다시 채점한 판정 */
   judgeSwapped: Verdict;
   reason: string;
 }
 
 export interface JudgeReliability {
-  judgeKey: string;
+  runId: string | null;
+  judgeKey: string | null;
   sampleCount: number;
-  agreementRate: number;
-  agreementRateWithTies: number;
-  cohensKappa: number;
-  humanAgreementRate: number;
-  positionBias: { swapConsistency: number };
-  lengthBias: { longerWinRate: number };
-  confusionMatrix: ConfusionMatrix;
+  agreementRate: number | null;
+  agreementRateWithTies: number | null;
+  cohensKappa: number | null;
+  humanAgreementRate: number | null;
+  positionBias: { swapConsistency: number | null };
+  lengthBias: { longerWinRate: number | null };
+  confusionMatrix: ConfusionMatrix | null;
   disagreements: Disagreement[];
 }
