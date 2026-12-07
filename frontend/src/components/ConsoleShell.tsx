@@ -20,7 +20,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '버전 A/B 비교', href: '/ab-compare' },
   { label: '인시던트', href: '/incidents' },
   { label: '채점자 신뢰도', href: null },
-  { label: '검사 라우팅 정책', href: null },
+  { label: '검사 라우팅 정책', href: '/routing-policy' },
   { label: '알림 설정', href: '/alert-settings' },
 ];
 
