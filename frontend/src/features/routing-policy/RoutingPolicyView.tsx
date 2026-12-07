@@ -6,7 +6,7 @@ import { EmptyState, Panel } from '@/components/Panel';
 import { dateTime, percent, score } from '@/lib/format';
 import { useApiQuery } from '@/lib/useApiQuery';
 
-import { axesFor, fetchPolicy, fetchSimulation, findCell } from './data';
+import { axesFor, fetchPolicy, fetchSimulation, findCell, SIM_DAYS } from './data';
 import { EffectCards } from './EffectCards';
 import { PolicyForm } from './PolicyForm';
 import { TradeoffChart } from './TradeoffChart';
@@ -108,8 +108,8 @@ export function RoutingPolicyView() {
           title="누락률 vs 비용"
           aside={
             sim.data
-              ? `최근 7일 · 표본 ${sim.data.traceCount.toLocaleString('ko-KR')}건으로 재계산`
-              : '최근 7일 결과로 재계산'
+              ? `최근 ${SIM_DAYS}일 · 표본 ${sim.data.traceCount.toLocaleString('ko-KR')}건으로 재계산`
+              : `최근 ${SIM_DAYS}일 결과로 재계산`
           }
         >
           {sim.loading && <p className="text-sm text-slate-500">시뮬레이션을 불러오는 중…</p>}
@@ -130,7 +130,7 @@ export function RoutingPolicyView() {
               <EffectCards cell={cell} fullJudgeCostUsd={sim.data.baseline.fullJudgeCostUsd} />
             ) : (
               <EmptyState>
-                최근 7일에 1단계 결과가 있는 트레이스가 없어 계산할 수 없습니다.
+                최근 {SIM_DAYS}일에 1단계 결과가 있는 트레이스가 없어 계산할 수 없습니다.
               </EmptyState>
             )}
             <p className="mt-4 text-xs text-slate-500">※ {sim.data.note}</p>
