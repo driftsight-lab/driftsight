@@ -4,8 +4,10 @@
 `src.rag.index_corpus` 명령이 하고, 요청 경로에서는 읽기만 한다.
 """
 
+import hashlib
 import json
 import logging
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +33,8 @@ class RetrievalConfig:
     top_k: int
     chunk_size: int
     chunk_overlap: int = 0
+    # 주입 실험 전용(SCN-005): 검색 결과에서 고정 선택한 문서를 이 비율만큼 뺀다. 배포 설정은 0
+    index_drop_ratio: float = 0.0
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "RetrievalConfig":
@@ -38,10 +42,32 @@ class RetrievalConfig:
             top_k=int(config["top_k"]),
             chunk_size=int(config["chunk_size"]),
             chunk_overlap=int(config.get("chunk_overlap", 0)),
+            index_drop_ratio=float(config.get("index_drop_ratio", 0.0)),
         )
-        if cfg.top_k < 1 or cfg.chunk_size < 1 or not 0 <= cfg.chunk_overlap < cfg.chunk_size:
+        if (
+            cfg.top_k < 1
+            or cfg.chunk_size < 1
+            or not 0 <= cfg.chunk_overlap < cfg.chunk_size
+            or not 0.0 <= cfg.index_drop_ratio < 1.0  # NaN도 여기서 걸린다
+        ):
             raise ValueError(f"invalid retrieval config: {cfg}")
         return cfg
+
+
+DROP_SALT = b"driftsight:index_drop:"
+DROP_FETCH_FACTOR = 5  # 제외분을 감안해 top_k의 몇 배를 가져와 거를지
+
+
+def is_dropped(doc_id: str, ratio: float) -> bool:
+    """문서 ID 해시로 제외 여부를 정한다(SCN-005 실행 주의).
+
+    회차 시드와 관계없이 같은 문서가 빠져 재현된다. 해시를 [0, 1) 값으로 바꿔 `ratio` 미만이면
+    빼므로, 비율을 키우면 작은 비율에서 빠진 문서를 포함한 채 더 뺀다.
+    """
+    if ratio <= 0.0:
+        return False
+    digest = hashlib.sha256(DROP_SALT + doc_id.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") / 2**64 < ratio
 
 
 @dataclass(frozen=True)
@@ -192,7 +218,16 @@ class Retriever:
     async def retrieve(self, question: str) -> list[RetrievedChunk]:
         cfg = self.index.cfg
         with self._tracer.start_as_current_span("rag.retrieve") as span:
-            hits = await self.index.search(question, cfg.top_k)
+            if cfg.index_drop_ratio > 0.0:
+                # 인덱스를 고치지 않고 후보를 더 가져와 제외 문서를 거른다(재색인 없음)
+                fetch = max(
+                    cfg.top_k * DROP_FETCH_FACTOR, math.ceil(cfg.top_k / (1 - cfg.index_drop_ratio))
+                )
+                candidates = await self.index.search(question, fetch)
+                hits = [h for h in candidates if not is_dropped(h.doc_id, cfg.index_drop_ratio)]
+                hits = hits[: cfg.top_k]
+            else:
+                hits = await self.index.search(question, cfg.top_k)
             span.set_attributes(
                 sanitize(
                     {

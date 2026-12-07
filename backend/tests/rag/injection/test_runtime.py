@@ -62,6 +62,33 @@ def test_top_k_makes_runtime_retrieval_version() -> None:
     assert plan_change(active, d, {"top_k": 4}, CONFIGS)["retrieval"] == d.retrieval
 
 
+def test_index_drop_ratio_makes_runtime_retrieval_version() -> None:
+    d = _deployed()
+    planned = plan_change(d, d, {"index_drop_ratio": 0.3}, CONFIGS)
+
+    snap = planned["retrieval"]
+    assert snap.name == "rag-retrieval-v1@index_drop_ratio=0.3"
+    assert snap.config["index_drop_ratio"] == 0.3 and snap.config["top_k"] == 4
+    # baseline의 0은 배포 설정과 같다 — 변경이 아니다
+    assert plan_change(d, d, {"index_drop_ratio": 0.0, "top_k": 4}, CONFIGS) == {}
+    # 0으로 돌아가면 배포 스냅샷
+    active = d.with_("retrieval", snap)
+    assert plan_change(active, d, {"index_drop_ratio": 0}, CONFIGS)["retrieval"] == d.retrieval
+
+
+def test_retrieval_keys_stack_on_active_setting() -> None:
+    d = _deployed()
+    top2 = plan_change(d, d, {"top_k": 2}, CONFIGS)["retrieval"]
+    both = plan_change(d.with_("retrieval", top2), d, {"index_drop_ratio": 0.3}, CONFIGS)
+
+    snap = both["retrieval"]
+    assert snap.config["top_k"] == 2 and snap.config["index_drop_ratio"] == 0.3
+    assert snap.name == "rag-retrieval-v1@index_drop_ratio=0.3,top_k=2"
+    # 한 이벤트에 두 키를 함께 바꿔도 같은 버전 하나
+    together = plan_change(d, d, {"top_k": 2, "index_drop_ratio": 0.3}, CONFIGS)["retrieval"]
+    assert together.content_hash == snap.content_hash
+
+
 def test_unknown_file_or_key_rejected() -> None:
     d = _deployed()
     with pytest.raises(InjectionError):
@@ -107,3 +134,15 @@ def test_apply_updates_template_model_top_k_and_versions() -> None:
     assert rt.versions is not None
     assert rt.versions.prompt.id == 10 and rt.versions.retrieval.id == 11
     assert rt.versions.model.id == 2  # 바꾸지 않은 종류는 그대로
+
+
+def test_apply_sets_index_drop_ratio() -> None:
+    d = _deployed()
+    rt = fake_runtime(versions_from(REFS))
+    planned = plan_change(d, d, {"index_drop_ratio": 0.3}, CONFIGS)
+    ref = VersionRef(12, VersionKind.RETRIEVAL, "rag-retrieval-v1@index_drop_ratio=0.3", "z")
+
+    apply_to_runtime(rt, planned, {"retrieval": ref})
+
+    assert rt.retriever.index.cfg.index_drop_ratio == 0.3
+    assert rt.retriever.index.cfg.top_k == 4

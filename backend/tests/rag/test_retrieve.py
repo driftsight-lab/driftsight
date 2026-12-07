@@ -11,9 +11,11 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from src.rag.retrieve import (
     PgVectorIndex,
     RetrievalConfig,
+    RetrievedChunk,
     Retriever,
     VectorIndex,
     chunk_text,
+    is_dropped,
     load_corpus_jsonl,
 )
 from tests.rag.fakes import HashEmbedder
@@ -38,6 +40,60 @@ def test_config_validation() -> None:
         RetrievalConfig.from_config({"top_k": 0, "chunk_size": 10})
     with pytest.raises(ValueError):
         RetrievalConfig.from_config({"top_k": 1, "chunk_size": 10, "chunk_overlap": 10})
+
+
+def test_index_drop_ratio_config() -> None:
+    assert RetrievalConfig.from_config({"top_k": 4, "chunk_size": 200}).index_drop_ratio == 0.0
+    got = RetrievalConfig.from_config({"top_k": 4, "chunk_size": 200, "index_drop_ratio": 0.3})
+    assert got.index_drop_ratio == 0.3
+    for bad in (1.0, -0.1, float("nan")):
+        with pytest.raises(ValueError):
+            RetrievalConfig.from_config({"top_k": 4, "chunk_size": 200, "index_drop_ratio": bad})
+
+
+def test_is_dropped_is_fixed_nested_and_close_to_ratio() -> None:
+    ids = [f"doc-{i}" for i in range(10_000)]
+    at_30 = {d for d in ids if is_dropped(d, 0.3)}
+    at_50 = {d for d in ids if is_dropped(d, 0.5)}
+
+    assert not any(is_dropped(d, 0.0) for d in ids)
+    assert at_30 == {d for d in ids if is_dropped(d, 0.3)}  # 같은 문서가 빠진다(회차 무관)
+    assert at_30 <= at_50  # 비율을 키우면 이전에 빠진 문서를 포함한다
+    assert abs(len(at_30) / len(ids) - 0.3) < 0.02
+
+
+class ListIndex:
+    """점수 순 고정 후보를 돌려주는 검색 백엔드(요청한 개수만큼)."""
+
+    def __init__(self, cfg: RetrievalConfig, doc_ids: list[str]) -> None:
+        self.cfg = cfg
+        self.calls: list[int] = []
+        self._hits = [RetrievedChunk(d, d, 1.0 - i / 100) for i, d in enumerate(doc_ids)]
+
+    async def search(self, query: str, top_k: int) -> list[RetrievedChunk]:
+        self.calls.append(top_k)
+        return self._hits[:top_k]
+
+
+@pytest.mark.asyncio
+async def test_retrieve_drops_fixed_docs_and_keeps_top_k() -> None:
+    ids = [f"doc-{i}" for i in range(40)]
+    cfg = RetrievalConfig(top_k=4, chunk_size=200, index_drop_ratio=0.3)
+    index = ListIndex(cfg, ids)
+
+    hits = await Retriever(index).retrieve("q")
+
+    kept = [d for d in ids if not is_dropped(d, 0.3)]
+    assert [h.doc_id for h in hits] == kept[:4]  # 점수 순서는 그대로, 제외 문서만 빠짐
+    assert index.calls == [20]  # top_k × 5만큼 가져와 거른다
+
+
+@pytest.mark.asyncio
+async def test_retrieve_without_drop_asks_top_k_only() -> None:
+    index = ListIndex(RetrievalConfig(top_k=4, chunk_size=200), [f"doc-{i}" for i in range(10)])
+    hits = await Retriever(index).retrieve("q")
+    assert [h.doc_id for h in hits] == ["doc-0", "doc-1", "doc-2", "doc-3"]
+    assert index.calls == [4]
 
 
 @pytest.mark.asyncio

@@ -140,6 +140,40 @@ def test_missing_seed_and_bad_traffic(tmp_path: Path) -> None:
     assert "seed must be an integer" in reasons and "traffic needs" in reasons
 
 
+def test_index_drop_ratio_is_optional_baseline_key(tmp_path: Path) -> None:
+    data = _scenario(
+        baseline={
+            "prompt": "rag-qa-v1",
+            "model": "rag-gen-v1",
+            "top_k": 4,
+            "chunk_size": 200,
+            "index_drop_ratio": 0.0,
+        },
+        events=[
+            {"at_minute": 25, "change": {"model": "rag-gen-v1-noop"}, "is_decoy": True},
+            {"at_minute": 30, "change": {"index_drop_ratio": 0.3}, "is_decoy": False},
+        ],
+    )
+    scn = parse_scenario(_write(tmp_path, data), CATALOG)
+    assert scn.baseline["index_drop_ratio"] == 0.0
+    assert scn.events[1].change == {"index_drop_ratio": 0.3}
+
+
+def test_index_drop_ratio_range_and_unknown_baseline_key(tmp_path: Path) -> None:
+    base = {"prompt": "rag-qa-v1", "model": "rag-gen-v1", "top_k": 4, "chunk_size": 200}
+    bad = _scenario(
+        baseline={**base, "index_drop_ratio": 0.0},
+        events=[{"at_minute": 30, "change": {"index_drop_ratio": 1.0}, "is_decoy": False}],
+    )
+    assert "index_drop_ratio must be within [0, 1)" in _reasons(tmp_path, bad)
+    assert "baseline must have" in _reasons(tmp_path, _scenario(baseline={**base, "log_level": 1}))
+    # baseline에 없으면 바꿀 수 없다 (4.2)
+    no_key = _scenario(
+        events=[{"at_minute": 30, "change": {"index_drop_ratio": 0.3}, "is_decoy": False}]
+    )
+    assert "not in baseline" in _reasons(tmp_path, no_key)
+
+
 def test_scenario_files_skips_other_names(tmp_path: Path) -> None:
     _write(tmp_path, _scenario())
     (tmp_path / "README.md").write_text("x")
