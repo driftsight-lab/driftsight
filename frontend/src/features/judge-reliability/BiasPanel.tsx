@@ -19,9 +19,10 @@ export function BiasPanel({
   swapConsistency,
   longerWinRate,
 }: {
-  swapConsistency: number;
-  longerWinRate: number;
+  swapConsistency: number | null;
+  longerWinRate: number | null;
 }) {
+  const flipRate = swapConsistency === null ? null : 1 - swapConsistency;
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="text-base font-semibold text-slate-900">편향 점검</h2>
@@ -29,18 +30,18 @@ export function BiasPanel({
       <div className="mt-4">
         <h3 className="text-sm font-semibold text-slate-800">답변 순서를 바꿨을 때 판정이 유지되는 비율</h3>
         <p className="mt-1 text-2xl font-bold text-blue-700">{percent(swapConsistency)}</p>
-        <Bar value={swapConsistency} className="fill-blue-600" />
-        <p className="text-sm text-slate-600">순서를 바꾸면 판정이 뒤집힌 비율 {percent(1 - swapConsistency)}</p>
+        <Bar value={swapConsistency ?? 0} className="fill-blue-600" />
+        <p className="text-sm text-slate-600">순서를 바꾸면 판정이 뒤집힌 비율 {percent(flipRate)}</p>
       </div>
 
       <div className="mt-6">
         <h3 className="text-sm font-semibold text-slate-800">승부가 난 판정 중 더 긴 답변이 이긴 비율</h3>
         <p className="mt-1 text-2xl font-bold text-amber-700">{percent(longerWinRate)}</p>
-        <Bar value={longerWinRate} className="fill-amber-500" />
+        <Bar value={longerWinRate ?? 0} className="fill-amber-500" />
         <p className="text-sm text-slate-600">가운데 선(50%)에 가까울수록 길이 편향이 작습니다.</p>
       </div>
 
-      {swapConsistency < SWAP_CONSISTENCY_WARN && (
+      {swapConsistency !== null && swapConsistency < SWAP_CONSISTENCY_WARN && (
         <p className="mt-6 inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
           권장: 답변 순서를 바꿔 2번 평가하고, 판정이 다르면 무승부로 처리
         </p>

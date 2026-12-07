@@ -1,14 +1,8 @@
-import { judgeReliabilityMock } from './mock';
+import { api } from '@/lib/api';
+
 import type { JudgeReliability } from './types';
 
-/**
- * 채점자 신뢰도 데이터를 가져온다.
- * Console API(`GET /api/v1/experiments/judge-reliability`, api.md 8.2)가 아직 없어 예시 데이터를 돌려준다.
- * API가 생기면 이 함수만 `api.get`으로 바꾼다.
- */
-export async function getJudgeReliability(): Promise<{
-  data: JudgeReliability;
-  isMock: boolean;
-}> {
-  return { data: judgeReliabilityMock, isMock: true };
+/** 채점자 신뢰도 최신 회차(api.md 8.2). 결과가 없으면 404가 아니라 `sampleCount: 0`이다. */
+export function getJudgeReliability(): Promise<JudgeReliability> {
+  return api.get<JudgeReliability>('/experiments/judge-reliability');
 }
