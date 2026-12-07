@@ -44,6 +44,8 @@
 
 #### [서비스 파트] YAML ✅
 
+> **반복 실행 보류 (2026-12-08).** 배포 생성 모델(`claude-haiku-4-5-20251001`)보다 이전 세대인 소형 모델(Claude Haiku 3.5·3)은 API 지원이 종료되어 정답 변경을 만들 수 없다(IS-7). 아래 YAML은 설계 기록으로 두고 `configs/scenarios/`에는 커밋하지 않는다.
+
 ```yaml
 scenario_id: SCN-002
 title: "생성 모델 교체"
@@ -53,11 +55,11 @@ difficulty: EASY
 label: 1
 injected: true
 
-baseline:
-  prompt: qa-v1.2
-  model: claude-small-gen
-  top_k: 5
-  chunk_size: 512
+baseline:                     # 배포 설정과 같은 값 (configs/retrieval/rag-retrieval-v1.yaml)
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
 
 traffic:
   question_set: msmarco_eval_v1
@@ -68,13 +70,17 @@ seed: 43
 
 events:
   - at_minute: 25
-    change: { routing_threshold: 0.55 }
+    change: { prompt: rag-qa-v1-noop }    # 끝 빈 줄만 다른 프롬프트 사본
     is_decoy: true
-    note: "디코이(D-ROUTING). 검사 비용만 변하고 생성 품질은 변하지 않는다"
+    note: "디코이(D-NOOP). 정답 5분 전"
   - at_minute: 30
-    change: { model: claude-small-gen-prev }
+    change: { model: claude-small-gen-prev }   # IS-7 — 교체 모델 없음(보류)
     is_decoy: false
     note: "정답. 이전 세대 소형 모델로 교체"
+  - at_minute: 31
+    change: { prompt: rag-qa-v1 }         # 원래 프롬프트 파일로 되돌림
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전. 정답(model)과 다른 종류"
 
 expected:
   detectable_by: [fixed_threshold, ks_test, embedding_distance]
@@ -89,9 +95,9 @@ metadata:
 
 #### [서비스 파트] 디코이 구성 ✅
 
-- 디코이 수: 1건 (`D-ROUTING`)
-- 배치: 정답 주입 5분 전
-- `source='console'`로 기록되어 출처가 다른 변경이 섞이는 것이 이 디코이의 의도다.
+- 디코이 수: 2건 (`D-NOOP`)
+- 배치: 정답 주입 5분 전(프롬프트 사본), 정답 주입 1분 뒤(원래 프롬프트 파일로 되돌림)
+- 라우팅 τ 디코이(`D-ROUTING`)는 워커 설정이라 RAG 주입 실행기가 바꿀 수 없어 쓰지 않는다(injection-scenarios.md 5.3).
 
 #### [서비스 파트] 실행 주의 ✅
 
