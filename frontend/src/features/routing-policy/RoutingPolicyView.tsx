@@ -135,8 +135,10 @@ export function RoutingPolicyView() {
             )}
             <p className="mt-4 text-xs text-slate-500">※ {sim.data.note}</p>
           </>
+        ) : sim.error ? (
+          <EmptyState>시뮬레이션을 불러오지 못해 계산할 수 없습니다.</EmptyState>
         ) : (
-          !sim.error && <p className="text-sm text-slate-500">불러오는 중…</p>
+          <p className="text-sm text-slate-500">불러오는 중…</p>
         )}
       </Panel>
     </div>
