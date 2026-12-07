@@ -11,8 +11,9 @@ import time
 
 import pytest
 
-from src.drift.detectors import REGISTRY
+from src.drift.detectors import REGISTRY, build_bindings
 from src.drift.embedding_distance import EmbeddingDistanceDetector
+from src.drift.settings import DriftSettings
 from src.interfaces.exceptions import DriftConfigError, DriftInputError
 from src.interfaces.protocols import DriftDetector
 from src.interfaces.types import DriftDetectorName, DriftMetric, WindowStats
@@ -218,6 +219,15 @@ def test_judge_within_100ms() -> None:
     assert time.perf_counter() - started < 0.1
 
 
-def test_not_registered_until_monitor_supplies_embeddings() -> None:
-    # 이슈 #137 범위: Monitor가 WindowStats.embeddings를 채운 뒤 등록한다
-    assert "embedding_distance" not in REGISTRY
+def test_registered_with_threshold_from_settings() -> None:
+    # Monitor가 WindowStats.embeddings를 채우므로 등록한다. 임계값은 설정으로만 받는다
+    settings = DriftSettings(
+        database_url="postgresql+asyncpg://u:p@localhost:5432/db",  # type: ignore[arg-type]
+        drift_detectors="embedding_distance:embedding_distance",
+        drift_incident_detector="embedding_distance:embedding_distance",
+        drift_embedding_threshold=0.15,
+    )
+    (binding,) = build_bindings(settings, REGISTRY)
+    assert isinstance(binding.detector, EmbeddingDistanceDetector)
+    assert binding.pair == ("embedding_distance", "embedding_distance")
+    assert binding.config == {"threshold": 0.15}
