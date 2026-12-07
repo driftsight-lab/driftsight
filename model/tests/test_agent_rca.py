@@ -183,7 +183,8 @@ def prepared(dump: dict[str, list[dict[str, Any]]]) -> tuple[Any, ...]:
 
 
 def test_dump_includes_task_d_tables() -> None:
-    assert {"incidents", "agent_steps", "versions"} <= set(QUERIES)
+    assert {"incidents", "agent_steps"} <= set(QUERIES)
+    assert "versions" not in QUERIES  # 평가에서 읽지 않는다
 
 
 def test_match_first_incident_after_injection_inside_run() -> None:
