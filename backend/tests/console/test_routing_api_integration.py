@@ -141,6 +141,7 @@ async def test_simulation(engine: AsyncEngine) -> None:
         assert res.status_code == 200
         data = res.json()["data"]
     assert data["baseline"] == {"fullJudgeCostUsd": pytest.approx(0.06)}
+    assert data["traceCount"] == 3
     r0, r_half = data["grid"]
     assert r0["stage2Count"] == 1.0 and r0["missRate"] == pytest.approx(0.6667)
     assert r_half["stage2Count"] == 2.0 and r_half["savingRate"] == pytest.approx(0.3333)
