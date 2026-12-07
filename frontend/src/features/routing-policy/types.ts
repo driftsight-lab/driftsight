@@ -28,6 +28,8 @@ export interface SimulationCell {
 
 export interface RoutingSimulation {
   grid: SimulationCell[];
+  /** 계산식의 N — 기간 안에 1단계 결과가 있는 트레이스 수 */
+  traceCount: number;
   baseline: { fullJudgeCostUsd: number | null };
   note: string;
 }

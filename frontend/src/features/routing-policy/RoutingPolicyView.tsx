@@ -104,7 +104,14 @@ export function RoutingPolicyView() {
             />
           </div>
         </Panel>
-        <Panel title="누락률 vs 비용" aside="최근 7일 결과로 재계산">
+        <Panel
+          title="누락률 vs 비용"
+          aside={
+            sim.data
+              ? `최근 7일 · 표본 ${sim.data.traceCount.toLocaleString('ko-KR')}건으로 재계산`
+              : '최근 7일 결과로 재계산'
+          }
+        >
           {sim.loading && <p className="text-sm text-slate-500">시뮬레이션을 불러오는 중…</p>}
           {sim.error && <p className="text-sm text-red-600">{sim.error.message}</p>}
           {sim.data && !sim.loading && (
