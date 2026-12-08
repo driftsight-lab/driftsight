@@ -66,9 +66,9 @@ Reference documents are written in Korean. Section titles below keep the origina
 | Domain policies, retry, routing | `docs/specs/policies.md` |
 | DB schema, migrations | `docs/specs/erd.md` · `backend/alembic/` |
 | OTel telemetry, cost | `docs/specs/telemetry.md` |
-| System architecture, diagrams | `docs/specs/diagrams.md` |
-| Injection scenarios | `docs/specs/injection-scenarios.md` |
-| Model registry | `docs/specs/model-registry.md` |
+| System architecture, diagrams | `docs/architecture/diagrams.md` |
+| Injection scenarios | `docs/experiments/injection-scenarios.md` |
+| Model registry | `docs/ops/model-registry.md` |
 | Branches, commits, issues, PRs | `CONTRIBUTING.md` |
 | Build, lint, type check | Part-specific `CLAUDE.md` (`backend/` · `frontend/` · `model/` · `infra/`) |
 | AI collaboration | `docs/ai/README.md` · `docs/ai/prompts/` |
