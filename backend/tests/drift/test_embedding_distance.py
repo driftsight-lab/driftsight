@@ -7,7 +7,6 @@ DriftVerdict 불변식은 경계 사례마다 여기서도 따로 검사한다.
 import copy
 import math
 import random
-import time
 
 import pytest
 
@@ -17,6 +16,7 @@ from src.drift.settings import DriftSettings
 from src.interfaces.exceptions import DriftConfigError, DriftInputError
 from src.interfaces.protocols import DriftDetector
 from src.interfaces.types import DriftDetectorName, DriftMetric, WindowStats
+from tests.drift.timing import median_seconds
 from tests.interfaces.contract import check_drift_detector
 
 DIM = 384  # all-MiniLM-L6-v2 (erd.md > embeddings)
@@ -213,10 +213,7 @@ def test_judge_within_100ms() -> None:
     base = [win([rand_unit() for _ in range(150)]) for _ in range(12)]
     current = win([rand_unit() for _ in range(150)])
     det = EmbeddingDistanceDetector()
-    det.judge(current, base, CFG)  # 예열
-    started = time.perf_counter()
-    det.judge(current, base, CFG)
-    assert time.perf_counter() - started < 0.1
+    assert median_seconds(lambda: det.judge(current, base, CFG)) < 0.1
 
 
 def test_registered_with_threshold_from_settings() -> None:

@@ -3,7 +3,6 @@
 import copy
 import math
 import random
-import time
 
 import pytest
 
@@ -12,6 +11,7 @@ from src.drift.ks_test import DEFAULT_ALPHA, KsTestDetector
 from src.drift.settings import DriftSettings
 from src.interfaces.exceptions import DriftConfigError
 from src.interfaces.types import WindowStats
+from tests.drift.timing import median_seconds
 from tests.interfaces.contract import check_drift_detector
 
 
@@ -135,10 +135,7 @@ def test_judge_within_100ms() -> None:
     base = [win([rng.betavariate(8, 2) for _ in range(150)]) for _ in range(12)]
     current = win([rng.betavariate(6, 3) for _ in range(150)])
     det = KsTestDetector()
-    det.judge(current, base)  # 예열
-    started = time.perf_counter()
-    det.judge(current, base)
-    assert time.perf_counter() - started < 0.1
+    assert median_seconds(lambda: det.judge(current, base)) < 0.1
 
 
 def test_registered_with_default_alpha() -> None:
