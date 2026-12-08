@@ -10,7 +10,7 @@
   `quality_windows.jsonl` · `embeddings.jsonl`(trace_pk·model_name·행 번호) + `embeddings.npy`
   (float32, 384차원) · `manifest.json`. 임베딩은 크기 때문에 JSONL 대신 npy로 둔다.
   과제 D용으로 `incidents.jsonl`(회차 범위 안에서 감지된 인시던트) · `agent_steps.jsonl`(그
-  인시던트의 도구 호출 기록) · `versions.jsonl`(버전 이름·종류, 설정 전문 제외)도 내린다.
+  인시던트의 도구 호출 기록)도 내린다.
 
 재현 명령 (model/ 에서):
     EXPERIMENT_DB_DSN=postgresql://driftsight_ro:<PASSWORD>@localhost:5433/driftsight \
@@ -127,11 +127,6 @@ WHERE EXISTS (
       AND i.detected_at < r.ended_at
 )
 ORDER BY s.incident_id, s.step_no
-""",
-    "versions": """
-SELECT id, kind, name, content_hash, source_path, created_at
-FROM versions
-ORDER BY id
 """,
 }
 
