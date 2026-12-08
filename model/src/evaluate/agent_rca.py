@@ -19,7 +19,8 @@
    - 보조(`estimated_start_at`): protocol.md "저하 시작 직전 변경". 기준 시각은 트리거 창의
      `window_start`(인시던트 생성 시 `estimated_start_at` 초깃값)를 쓰고, 창이 덤프에 없으면
      `incidents.estimated_start_at`으로 대신한다.
-6. 조사 비용: 도구 호출 수·토큰은 `agent_steps`, 비용은 `agent_result.usage.cost_usd`.
+6. 조사 비용: 도구 호출 수는 `agent_steps`, 토큰·비용은 `agent_result.usage`(최종 결론 호출과
+   결론 형식 오류로 다시 묻는 호출까지 포함). `agent_steps` 토큰 합은 `step_*`로 따로 보고한다.
    소요 시간은 `agent_steps` 첫 호출 → 마지막 호출, 없으면 `incidents.created_at → updated_at`.
 7. 근거 정확성: 평가자 CSV(`incident_id, scenario_id, rater, c1~c5, memo`, 값은 예/아니오)를
    받아 두 평가자의 항목별·종합 Cohen's kappa와 불일치 건수, `rater=consensus` 행 기준 근거
@@ -99,8 +100,11 @@ DEFINITIONS = {
     "baseline.agent_set": "에이전트 평가 대상과 같은 인시던트 집합에서의 기준선",
     "baseline.matched": "연결된 인시던트 전체(폴백 포함)에서의 기준선",
     "fallback_rate": "연결된 인시던트 중 agent_fallback=true 비율",
-    "cost": "tool_calls·tokens = agent_steps 행 수·토큰 합(행이 없으면 agent_result.usage), "
-    "cost_usd = agent_result.usage.cost_usd, duration_sec = agent_steps 첫 호출 → 마지막 호출 "
+    "cost": "tool_calls = agent_steps 행 수(행이 없으면 agent_result.usage.calls), "
+    "tokens = agent_result.usage 입력+출력(모든 LLM 호출, usage가 없으면 agent_steps 합으로 "
+    "대신하고 token_source로 표시), step_tokens = agent_steps 토큰 합(도구 호출 응답만, 최종 결론 "
+    "호출 제외), cost_usd = agent_result.usage.cost_usd, duration_sec = agent_steps 첫 호출 → "
+    "마지막 호출 "
     "(없으면 incidents.created_at → updated_at, duration_source로 표시)",
     "evidence_accuracy": "consensus 행 중 c1·c2가 모두 예이고 c3·c4 중 하나 이상 예인 비율. "
     "c5는 따로 보고",
@@ -289,19 +293,22 @@ def baseline_top1(inc: Incident, changes: Sequence[Change], cfg: dict[str, Any])
 
 def investigation_cost(inc: Incident) -> dict[str, Any]:
     usage = (inc.agent_result or {}).get("usage") or {}
+    # agent_steps에는 도구 호출 응답의 토큰만 남는다. 최종 결론 호출까지 든 토큰은 usage에 있다
+    step_in = sum(int(s.get("input_tokens") or 0) for s in inc.steps)
+    step_out = sum(int(s.get("output_tokens") or 0) for s in inc.steps)
+    if "input_tokens" in usage or "output_tokens" in usage:
+        tin = int(usage.get("input_tokens") or 0)
+        tout = int(usage.get("output_tokens") or 0)
+        token_source = "agent_result.usage"
+    else:
+        tin, tout, token_source = step_in, step_out, "agent_steps"
     if inc.steps:
         calls = len(inc.steps)
-        tin = sum(int(s.get("input_tokens") or 0) for s in inc.steps)
-        tout = sum(int(s.get("output_tokens") or 0) for s in inc.steps)
-        token_source = "agent_steps"
         times = [parse_ts(s["created_at"]) for s in inc.steps]
         duration = (max(times) - min(times)).total_seconds()
         duration_source = "agent_steps"
     else:
         calls = int(usage.get("calls") or 0)
-        tin = int(usage.get("input_tokens") or 0)
-        tout = int(usage.get("output_tokens") or 0)
-        token_source = "agent_result.usage"
         if inc.created_at is not None and inc.updated_at is not None:
             duration = (inc.updated_at - inc.created_at).total_seconds()
             duration_source = "incident_created_updated"
@@ -314,6 +321,9 @@ def investigation_cost(inc: Incident) -> dict[str, Any]:
         "output_tokens": tout,
         "tokens": tin + tout,
         "token_source": token_source,
+        "step_input_tokens": step_in,
+        "step_output_tokens": step_out,
+        "step_tokens": step_in + step_out,
         "cost_usd": None if cost is None else float(cost),
         "duration_sec": duration,
         "duration_source": duration_source,
@@ -421,7 +431,14 @@ def _cost_block(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "incidents": len(costs),
         **{
             key: _summary([float(c[key]) for c in costs if c[key] is not None])
-            for key in ("tool_calls", "input_tokens", "output_tokens", "tokens", "cost_usd")
+            for key in (
+                "tool_calls",
+                "input_tokens",
+                "output_tokens",
+                "tokens",
+                "step_tokens",
+                "cost_usd",
+            )
         },
         "duration_sec": _summary(
             [float(c["duration_sec"]) for c in costs if c["duration_sec"] is not None]

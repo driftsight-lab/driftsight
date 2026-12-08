@@ -157,7 +157,8 @@ def _incident(
             "summary": "s",
             "estimated_start_at": None,
             "fallback_reason": "max_calls" if fallback else None,
-            "usage": {"calls": 3, "input_tokens": 500, "output_tokens": 50, "cost_usd": 0.01},
+            # 도구 호출 2회(1000/100씩) + 최종 결론 호출(500/50). 폴백 r4는 steps가 없다
+            "usage": {"calls": 3, "input_tokens": 2500, "output_tokens": 250, "cost_usd": 0.01},
         }
     created = datetime.fromisoformat(detected)
     return {
@@ -244,11 +245,26 @@ def test_investigation_cost_sources() -> None:
     _, incidents, _ = prepared(build_dump())
     by_id = {i.id: i for i in incidents}
     agent = rca.investigation_cost(by_id["r1"])
-    assert agent["tool_calls"] == 2 and agent["tokens"] == 2200 and agent["cost_usd"] == 0.01
+    assert agent["tool_calls"] == 2 and agent["cost_usd"] == 0.01
+    # 토큰은 최종 결론 호출까지 든 usage 기준, agent_steps 합은 따로
+    assert agent["tokens"] == 2750 and agent["token_source"] == "agent_result.usage"
+    assert (agent["step_input_tokens"], agent["step_output_tokens"]) == (2000, 200)
+    assert agent["step_tokens"] == 2200
     assert agent["duration_sec"] == 60 and agent["duration_source"] == "agent_steps"
     fb = rca.investigation_cost(by_id["r4"])  # agent_steps 없음 → usage·created/updated
     assert fb["tool_calls"] == 3 and fb["token_source"] == "agent_result.usage"
+    assert fb["tokens"] == 2750 and fb["step_tokens"] == 0
     assert fb["duration_sec"] == 90 and fb["duration_source"] == "incident_created_updated"
+
+
+def test_investigation_cost_falls_back_to_steps_without_usage_tokens() -> None:
+    _, incidents, _ = prepared(build_dump())
+    inc = next(i for i in incidents if i.id == "r1")
+    assert inc.agent_result is not None
+    inc.agent_result["usage"] = {"cost_usd": 0.01}  # 토큰 기록이 없는 결과
+    cost = rca.investigation_cost(inc)
+    assert cost["tokens"] == cost["step_tokens"] == 2200
+    assert cost["token_source"] == "agent_steps"
 
 
 def test_evaluate_overall_metrics() -> None:
@@ -269,6 +285,8 @@ def test_evaluate_overall_metrics() -> None:
     assert o["fallback"]["fallback_rate"] == 0.3333 and o["fallback"]["reasons"] == {"max_calls": 1}
     assert o["fallback"]["baseline_mismatch"] == 0
     assert o["cost"]["agent"]["tool_calls"]["sum"] == 4
+    assert o["cost"]["agent"]["tokens"]["sum"] == 5500
+    assert o["cost"]["agent"]["step_tokens"]["sum"] == 4400
     assert o["cost"]["all_investigated"]["incidents"] == 3
 
     s = metrics["by_scenario"]
