@@ -355,5 +355,9 @@
     "gpt4Agreement": 0.7791,
     "gpt4Pairs": 86,
     "costUsd": 3.2857
-  }
+  },
+  "limitations": [
+    "모델 변경 전 1차 결과: claude-sonnet-4-5로 채점했다. 현재 LLM_JUDGE_MODEL(.env.example)은 claude-sonnet-5-5라 이 수치를 현재 채점 모델의 신뢰도로 쓰지 않는다",
+    "env.txt는 사후 기록(2026-12-08 작성)이라 실행 당시(2026-11-16) 환경이 아니다"
+  ]
 }

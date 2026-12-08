@@ -23,4 +23,4 @@ benchmark:
   samples: 500
   warmup: 50
   intra_op_num_threads: 4   # 4 vCPU 서버 조건에 맞춘다
-  batch_sizes: [1, 8]       # 처리량을 잴 배치 크기. 지연 p50/p95는 배치 1 기준
+  batch_sizes: [1, 8, 16]   # 처리량을 잴 배치 크기. 지연 p50/p95는 배치 1 기준
