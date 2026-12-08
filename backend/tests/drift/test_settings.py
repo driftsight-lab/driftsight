@@ -91,3 +91,26 @@ def test_slack_webhook_is_optional_secret() -> None:
     secret = settings(slack_webhook_url_quality="https://hooks.example/x").slack_webhook_url_quality
     assert secret is not None and "hooks.example" not in repr(secret)
     assert settings().console_public_url == "http://localhost:3000"
+
+
+def test_embedding_distance_requires_threshold() -> None:
+    pairs = "fixed_threshold:quality_score,embedding_distance:embedding_distance"
+    with pytest.raises(ValidationError, match="DRIFT_EMBEDDING_THRESHOLD"):
+        settings(drift_detectors=pairs)
+    with pytest.raises(ValidationError, match="DRIFT_EMBEDDING_THRESHOLD"):
+        settings(drift_detectors=pairs, drift_embedding_threshold="")  # 빈 값은 미설정
+    assert (
+        settings(drift_detectors=pairs, drift_embedding_threshold=0.2).drift_embedding_threshold
+        == 0.2
+    )
+
+
+def test_embedding_threshold_range() -> None:
+    with pytest.raises(ValidationError):
+        settings(drift_embedding_threshold=2.5)
+
+
+def test_embedding_model_name_matches_worker_label() -> None:
+    assert settings().embedding_model_name == "sentence-transformers/all-MiniLM-L6-v2"
+    got = settings(embedding_repo="r/m", embedding_revision="abc").embedding_model_name
+    assert got == "r/m@abc"

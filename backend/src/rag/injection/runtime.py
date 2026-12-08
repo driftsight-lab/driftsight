@@ -4,8 +4,9 @@
 트레이스에 붙는 버전과 변경 이력이 어긋나지 않는다.
 
 - `prompt`·`model`: `configs/` 파일을 읽어 스냅샷으로 만든다(배포 때 등록된 버전과 같은 해시)
-- `top_k`: 검색 설정에서 `top_k`만 바꾼 런타임 버전. 청크는 배포 검색 설정 버전 것을 계속 쓴다
-  (적재된 청크가 그 버전에 묶여 있다 — erd.md > 5.7). 배포 값으로 돌아가면 배포 스냅샷을 쓴다
+- `top_k`·`index_drop_ratio`: 검색 설정에서 그 값만 바꾼 런타임 버전. 청크는 배포 검색 설정
+  버전 것을 계속 쓴다(적재된 청크가 그 버전에 묶여 있다 — erd.md > 5.7). 배포 값으로 돌아가면
+  배포 스냅샷을 쓴다. 두 키는 지금 적용된 검색 설정 위에 겹쳐 바꾼다
 """
 
 import json
@@ -59,14 +60,32 @@ def _config_file(configs_dir: Path, kind: str, name: str) -> Path:
     raise InjectionError(f"{kind} config '{name}' not found")
 
 
-def _top_k_snapshot(deployed: ConfigSnapshot, top_k: int) -> ConfigSnapshot:
-    if int(deployed.config["top_k"]) == top_k:
+# 런타임 검색 설정 키와 배포 파일에 없을 때의 값(= 바꾸지 않은 상태)
+RETRIEVAL_KEYS: dict[str, Any] = {"top_k": None, "index_drop_ratio": 0.0}
+
+
+def _retrieval_value(key: str, value: Any) -> Any:
+    return int(value) if key == "top_k" else float(value)
+
+
+def _retrieval_snapshot(
+    deployed: ConfigSnapshot, active: ConfigSnapshot, overrides: dict[str, Any]
+) -> ConfigSnapshot:
+    """지금 검색 설정에 `overrides`를 겹친 런타임 버전. 배포 설정과 같아지면 배포 스냅샷."""
+    config: dict[str, Any] = {**active.config}
+    for key, value in overrides.items():
+        config[key] = _retrieval_value(key, value)
+    for key, unset in RETRIEVAL_KEYS.items():  # 배포 파일에 없는 키가 기본값이면 지운다
+        if key not in deployed.config and config.get(key) == unset:
+            config.pop(key, None)
+    if config == deployed.config:
         return deployed
-    config: dict[str, Any] = {**deployed.config, "top_k": top_k}
+    changed = sorted(k for k in config if config[k] != deployed.config.get(k))
+    suffix = ",".join(f"{k}={config[k]}" for k in changed)
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return ConfigSnapshot(
         kind=VersionKind.RETRIEVAL,
-        name=f"{deployed.name}@top_k={top_k}"[:100],
+        name=f"{deployed.name}@{suffix}"[:100],
         content_hash=content_hash(canonical),
         source_path=deployed.source_path,
         config=config,
@@ -81,19 +100,18 @@ def plan_change(
 ) -> dict[str, ConfigSnapshot]:
     """변경 키 → 새 스냅샷. 현재와 내용 해시가 같은 항목은 빼고 돌려준다(변경 아님)."""
     root = configs_dir.resolve().parent
-    planned: dict[str, ConfigSnapshot] = {}
+    snaps: dict[str, ConfigSnapshot] = {}
+    retrieval: dict[str, Any] = {}
     for key, value in sorted(change.items()):
         if key in ("prompt", "model"):
-            snap = load_snapshot(_config_file(configs_dir, key, str(value)), root=root)
-            kind = key
-        elif key == "top_k":
-            snap = _top_k_snapshot(deployed.retrieval, int(value))
-            kind = "retrieval"
+            snaps[key] = load_snapshot(_config_file(configs_dir, key, str(value)), root=root)
+        elif key in RETRIEVAL_KEYS:
+            retrieval[key] = value  # 같은 검색 설정 버전 하나로 합친다
         else:
             raise InjectionError(f"change key '{key}' cannot be applied at runtime")
-        if snap.content_hash != active.get(kind).content_hash:
-            planned[kind] = snap
-    return planned
+    if retrieval:
+        snaps["retrieval"] = _retrieval_snapshot(deployed.retrieval, active.retrieval, retrieval)
+    return {k: s for k, s in snaps.items() if s.content_hash != active.get(k).content_hash}
 
 
 def check_applicable(rt: "RagRuntime", planned: dict[str, ConfigSnapshot]) -> None:
@@ -129,6 +147,8 @@ def apply_to_runtime(
             rt.generator.model_config = ModelConfig.from_config(snap.config)
         elif kind == "retrieval":
             new = RetrievalConfig.from_config(snap.config)
-            rt.retriever.index.cfg = replace(rt.retriever.index.cfg, top_k=new.top_k)
+            rt.retriever.index.cfg = replace(
+                rt.retriever.index.cfg, top_k=new.top_k, index_drop_ratio=new.index_drop_ratio
+            )
         versions = replace(versions, **{kind: refs[kind]})
     rt.versions = versions

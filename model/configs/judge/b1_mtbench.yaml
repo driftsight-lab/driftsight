@@ -16,7 +16,8 @@ dataset:
 sample_pairs: 200
 
 judge:
-  # .env.example LLM_JUDGE_MODEL 과 같은 값 (ADR-015 채점 = 중형 모델)
+  # B-1 1차 결과(results/B/20261116-judge-reliability-b1-s42)를 채점한 모델 (ADR-015 채점 = 중형 모델).
+  # 현재 .env.example LLM_JUDGE_MODEL(claude-sonnet-5-5)과 다르다. 1차 결과는 모델 변경 전 결과로 남긴다
   model: claude-sonnet-4-5
   prompt: ../configs/prompts/judge-pairwise-v1.md
   prompt_version: judge-pairwise-v1

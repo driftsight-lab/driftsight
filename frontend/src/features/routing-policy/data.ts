@@ -52,7 +52,7 @@ export function fetchPolicy(): Promise<RoutingPolicy> {
   return api.get<RoutingPolicy>('/routing-policy');
 }
 
-/** 호출 시점 기준 최근 7일, 시각은 UTC ISO 8601(api.md 0.1). */
+/** 호출 시점 기준 최근 `SIM_DAYS`일, 시각은 UTC ISO 8601(api.md 0.1). */
 export function fetchSimulation(axes: SimulationAxes): Promise<RoutingSimulation> {
   const now = new Date();
   return api.get<RoutingSimulation>('/routing-policy/simulation', {

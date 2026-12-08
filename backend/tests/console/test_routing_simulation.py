@@ -58,15 +58,24 @@ def test_unverifiable_is_left_out_of_rates() -> None:
 def test_grid_and_baseline() -> None:
     report = simulate(ROWS, [0.3, 0.5], [0.0, 0.1])
     assert len(report["grid"]) == 4
+    assert report["traceCount"] == 6
     assert report["baseline"]["fullJudgeCostUsd"] == pytest.approx(6 * MEAN_COST)
     assert report["note"]
 
 
 def test_empty_window_and_no_stage2() -> None:
-    assert simulate([], [0.5], [0.1])["grid"] == []
+    empty = simulate([], [0.5], [0.1])
+    assert empty["grid"] == [] and empty["traceCount"] == 0
     report = simulate([_row(0.9, None), _row(0.1, None)], [0.5], [0.1])
     assert report["baseline"]["fullJudgeCostUsd"] is None
     assert report["grid"][0]["estimatedCostUsd"] is None
+
+
+def test_trace_count_when_saving_rate_is_one() -> None:
+    # τ보다 높은 점수가 없고 r=0이면 stage2Count=0, savingRate=1 — 역산으로는 N을 알 수 없다
+    report = simulate(ROWS, [0.95], [0.0])
+    assert report["grid"][0]["savingRate"] == 1.0
+    assert report["traceCount"] == len(ROWS)
 
 
 def test_axis_parsing() -> None:

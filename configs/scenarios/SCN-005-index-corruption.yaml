@@ -1,0 +1,51 @@
+# 주입 시나리오 (docs/experiments/injection-scenarios.md > 4. YAML 스키마)
+# 상세·정답 라벨: docs/experiments/scenarios/SCN-005-index-corruption.md
+scenario_id: SCN-005
+title: "검색 인덱스 손상"
+change_type: INDEX_CORRUPTION
+expression_type: HALLUCINATION
+difficulty: EASY
+label: 1
+injected: true
+
+baseline:
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
+  index_drop_ratio: 0.0   # 검색에서 제외할 문서 비율 — 배포 설정은 제외 없음
+
+traffic:
+  question_set: msmarco_eval_v1
+  rps: 0.5
+  duration_min: 90
+
+seed: 46
+
+events:
+  - at_minute: 15
+    change: { model: rag-gen-v1-noop }   # 주석만 다른 모델 설정 사본
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 15분 전"
+  - at_minute: 25
+    change: { prompt: rag-qa-v1-noop }   # 끝 빈 줄만 다른 프롬프트 사본
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 5분 전. 정답 앞 디코이 2건으로 후보를 늘린다"
+  - at_minute: 30
+    change: { index_drop_ratio: 0.3 }
+    is_decoy: false
+    note: "정답. 문서 ID 해시로 고정 선택한 근거 문서 30%를 검색 결과에서 제외"
+  - at_minute: 31
+    change: { model: rag-gen-v1 }        # 원래 모델 파일로 되돌림 — 설정값이 같고 해시만 바뀐다
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전"
+
+expected:
+  detectable_by: [fixed_threshold, ks_test, embedding_distance]
+  expected_delay_min: 5
+  quality_drop: LARGE
+
+metadata:
+  source: "RAG 문서 동기화 실패, R1·R2-② 참조"
+  created_by: "AI-SVC"
+  created_at: "2026-10-25T00:00:00Z"

@@ -19,8 +19,7 @@ from src.shared.models import AgentStep, Incident, Notification, QualityWindow
 from src.shared.models.enums import EvalLabel, IncidentStatus, NotificationStatus
 from src.shared.models.monitoring import OPEN_INCIDENT_WHERE
 
-_SAMPLES = text(
-    """
+_SAMPLES_SQL = """
 WITH t AS (
     SELECT id, started_at FROM traces
     WHERE started_at >= :start AND started_at < :end
@@ -39,12 +38,19 @@ s2 AS (
 )
 SELECT t.started_at,
        CASE WHEN s2.trace_pk IS NOT NULL THEN s2.score ELSE 1 - s1.score END AS quality,
-       coalesce(s2.label, s1.label) = :hallucinated AS hallucinated
+       coalesce(s2.label, s1.label) = :hallucinated AS hallucinated{vector_col}
 FROM t
 JOIN s1 ON s1.trace_pk = t.id
-LEFT JOIN s2 ON s2.trace_pk = t.id
+LEFT JOIN s2 ON s2.trace_pk = t.id{vector_join}
 ORDER BY t.started_at
 """
+_SAMPLES = text(_SAMPLES_SQL.format(vector_col="", vector_join=""))
+# 임베딩 거리 판정용: 같은 model_name의 임베딩만 붙인다(erd.md > embeddings 비고). 없으면 NULL
+_SAMPLES_WITH_EMBEDDINGS = text(
+    _SAMPLES_SQL.format(
+        vector_col=",\n       em.vector::real[] AS vector",
+        vector_join="\nLEFT JOIN embeddings em ON em.trace_pk = t.id AND em.model_name = :model",
+    )
 )
 
 # 같은 지표·판정기 인시던트(DISMISSED 제외)의 트리거 창 시작 ~ resolved_at 구간은 baseline에서 뺀다
@@ -79,6 +85,7 @@ class TraceSample:
     started_at: datetime
     quality: float
     hallucinated: bool
+    embedding: tuple[float, ...] | None = None  # 임베딩을 요청했고 같은 모델 임베딩이 있을 때만
 
 
 @dataclass(frozen=True)
@@ -99,12 +106,30 @@ class WindowRecord:
     computed_at: datetime
 
 
-async def samples(session: AsyncSession, start: datetime, end: datetime) -> list[TraceSample]:
-    """`[start, end)`에 시작한 트레이스 중 1단계 검사가 끝난 것의 점수(시작 시각 순)."""
-    rows = await session.execute(
-        _SAMPLES, {"start": start, "end": end, "hallucinated": EvalLabel.HALLUCINATED.value}
-    )
-    return [TraceSample(r.started_at, float(r.quality), bool(r.hallucinated)) for r in rows.all()]
+async def samples(
+    session: AsyncSession, start: datetime, end: datetime, *, embedding_model: str | None = None
+) -> list[TraceSample]:
+    """`[start, end)`에 시작한 트레이스 중 1단계 검사가 끝난 것의 점수(시작 시각 순).
+
+    `embedding_model`을 주면 그 `model_name`의 응답 임베딩도 함께 읽는다. 임베딩이 아직 없거나
+    다른 모델로 만든 트레이스는 `embedding=None`이다.
+    """
+    params = {"start": start, "end": end, "hallucinated": EvalLabel.HALLUCINATED.value}
+    if embedding_model is None:
+        rows = await session.execute(_SAMPLES, params)
+        return [
+            TraceSample(r.started_at, float(r.quality), bool(r.hallucinated)) for r in rows.all()
+        ]
+    rows = await session.execute(_SAMPLES_WITH_EMBEDDINGS, {**params, "model": embedding_model})
+    return [
+        TraceSample(
+            r.started_at,
+            float(r.quality),
+            bool(r.hallucinated),
+            None if r.vector is None else tuple(float(x) for x in r.vector),
+        )
+        for r in rows.all()
+    ]
 
 
 async def baseline_windows(

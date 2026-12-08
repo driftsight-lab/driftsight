@@ -28,14 +28,20 @@ export function BiasPanel({
       <h2 className="text-base font-semibold text-slate-900">편향 점검</h2>
 
       <div className="mt-4">
-        <h3 className="text-sm font-semibold text-slate-800">답변 순서를 바꿨을 때 판정이 유지되는 비율</h3>
+        <h3 className="text-sm font-semibold text-slate-800">
+          답변 순서를 바꿨을 때 판정이 유지되는 비율
+        </h3>
         <p className="mt-1 text-2xl font-bold text-blue-700">{percent(swapConsistency)}</p>
         <Bar value={swapConsistency ?? 0} className="fill-blue-600" />
-        <p className="text-sm text-slate-600">순서를 바꾸면 판정이 뒤집힌 비율 {percent(flipRate)}</p>
+        <p className="text-sm text-slate-600">
+          순서를 바꾸면 판정이 뒤집힌 비율 {percent(flipRate)}
+        </p>
       </div>
 
       <div className="mt-6">
-        <h3 className="text-sm font-semibold text-slate-800">승부가 난 판정 중 더 긴 답변이 이긴 비율</h3>
+        <h3 className="text-sm font-semibold text-slate-800">
+          승부가 난 판정 중 더 긴 답변이 이긴 비율
+        </h3>
         <p className="mt-1 text-2xl font-bold text-amber-700">{percent(longerWinRate)}</p>
         <Bar value={longerWinRate ?? 0} className="fill-amber-500" />
         <p className="text-sm text-slate-600">가운데 선(50%)에 가까울수록 길이 편향이 작습니다.</p>

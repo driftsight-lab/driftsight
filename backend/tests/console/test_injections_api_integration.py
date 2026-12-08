@@ -94,14 +94,14 @@ async def test_start_records_run_and_events_then_calls_rag(engine: AsyncEngine) 
     assert res.status_code == 202
     data = res.json()["data"]
     assert data["status"] == "RUNNING" and data["mode"] == "demo"
-    assert [e["plannedAt"] for e in data["plannedEvents"]] == [data["startedAt"]] * 2  # 즉시
+    assert [e["plannedAt"] for e in data["plannedEvents"]] == [data["startedAt"]] * 3  # 즉시
     assert [str(r) for r in starter.started] == [data["runId"]]
     runs = await _runs(engine)
     assert len(runs) == 1 and runs[0].seed == 7 and len(runs[0].scenario_hash) == 64
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as s:
         events = list((await s.execute(select(InjectionEvent))).scalars())
-    assert sorted(e.is_decoy for e in events) == [False, True]
+    assert sorted(e.is_decoy for e in events) == [False, True, True]  # 정답 앞·뒤 디코이
     assert all(e.applied_at is None for e in events)
 
 
@@ -120,7 +120,7 @@ async def test_experiment_mode_uses_scenario_minutes(engine: AsyncEngine) -> Non
 
     assert res.status_code == 202
     planned = [e["plannedAt"] for e in res.json()["data"]["plannedEvents"]]
-    assert planned[0] != planned[1]  # 20분·30분
+    assert planned[0] != planned[1]  # 20분·30분·31분
     assert bad.status_code == 400 and bad.json()["error"]["details"][0]["field"] == "immediate"
 
 
@@ -209,8 +209,13 @@ async def test_list_detail_and_scenarios(engine: AsyncEngine) -> None:
         "chunkSize": 200,
     }
     assert d["traffic"]["durationMin"] == 90
-    assert [e["isDecoy"] for e in d["events"]] == [True, False]
+    assert [e["isDecoy"] for e in d["events"]] == [True, False, True]
     assert all(e["appliedAt"] is None and e["changeId"] is None for e in d["events"])
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "INJECTION_RUN_NOT_FOUND"
-    assert [s["scenarioId"] for s in scenarios.json()["data"]] == ["SCN-001"]
+    assert [s["scenarioId"] for s in scenarios.json()["data"]] == [
+        "SCN-000",
+        "SCN-001",
+        "SCN-003",
+        "SCN-005",
+    ]

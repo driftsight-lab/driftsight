@@ -8,6 +8,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from src.drift.detectors import DetectorBinding
+from src.drift.embedding_distance import EmbeddingDistanceDetector
 from src.drift.investigation import InvestigationStep
 from src.drift.main import schedule
 from src.drift.monitor import DriftMonitor, normalize, to_record
@@ -96,3 +97,10 @@ def test_schedule_aligns_to_window_boundary() -> None:
     start = job.trigger.start_date
     assert (start.minute % 5, start.second) == (0, 30)
     assert job.max_instances == 1 and job.coalesce
+
+
+def test_embedding_binding_requires_embedding_model() -> None:
+    binding = DetectorBinding(EmbeddingDistanceDetector(), {"threshold": 0.1})
+    with pytest.raises(ValueError, match="embedding model"):
+        DriftMonitor(None, [binding], window_sec=300, settle_sec=30)  # type: ignore[arg-type]
+    DriftMonitor(None, [binding], window_sec=300, settle_sec=30, embedding_model="m@r")  # type: ignore[arg-type]

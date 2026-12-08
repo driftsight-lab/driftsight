@@ -664,5 +664,8 @@
   "not_measured": [
     "token_level_f1",
     "char_level_f1"
+  ],
+  "limitations": [
+    "측정 조건 단서: 결론(F1 하락폭·CPU 지연)은 quantize_dynamic(weight_type=QInt8, per_channel=false, reduce_range=false)과 VNNI 명령어가 없는 이 PC(machine 항목) 기준 결과다. per_channel·reduce_range 설정이나 VNNI를 지원하는 CPU에서는 정확도·지연이 달라질 수 있다"
   ]
 }

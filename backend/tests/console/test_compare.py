@@ -1,6 +1,7 @@
 """버전 비교 통계 — api.md 4.4 비고 (히스토그램·표준편차·최소 표본·검정)."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 
@@ -31,6 +32,14 @@ def test_side_body_stats_and_histogram() -> None:
     assert body["hallucinationRate"] == 0.25
     assert body["avgCostUsd"] == 0.02
     assert body["p95LatencyMs"] == 385.0
+
+
+def test_histogram_edges_go_to_their_own_bin() -> None:
+    # 품질 점수는 NUMERIC(5,4)에서 변환되므로 0.3 같은 경계값이 그대로 들어온다 (#149)
+    scores = [float(Decimal(f"0.{i}000")) for i in range(1, 10)]
+    s = Sample(scores, hallucinated=0, costs=[0.0] * 9, latencies=[1] * 9)
+
+    assert side_body("v", s)["scoreHistogram"] == [0, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 
 
 def test_side_body_empty() -> None:

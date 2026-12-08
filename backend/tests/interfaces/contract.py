@@ -66,28 +66,34 @@ def check_judge(judge: Judge, batch: int = 5) -> None:
         assert result["usage"]["input_tokens"] >= 0 and result["usage"]["output_tokens"] >= 0
 
 
+UNIT = [1.0] + [0.0] * 383  # 384차원 단위 벡터 (erd.md > embeddings)
+
+
 def window(sample_count: int, scores: Sequence[float] = (0.9,)) -> WindowStats:
+    """표본 수만큼 같은 임베딩을 함께 싣는다. 점수 판정기는 `embeddings`를 쓰지 않는다."""
     return {
         "window_start": "2026-12-01T00:00:00Z",
         "window_end": "2026-12-01T00:05:00Z",
         "sample_count": sample_count,
         "scores": list(scores),
         "hallucination_rate": 0.0,
+        "embeddings": [UNIT] * sample_count,
     }
 
 
-def check_drift_detector(detector: DriftDetector) -> None:
+def check_drift_detector(detector: DriftDetector, config: dict[str, float] | None = None) -> None:
+    """`config`는 판정기가 기본값 없이 받는 설정(예: 임베딩 거리 `threshold`)이 있을 때만 준다."""
     assert isinstance(detector, DriftDetector)
     assert detector.name in set(DriftDetectorName)
     assert detector.required_metric in set(DriftMetric)
     baseline = [window(100, [0.9] * 100) for _ in range(12)]
 
     for current, base in ((window(29), baseline), (window(100, [0.9] * 100), [])):
-        verdict = detector.judge(current, base)
+        verdict = detector.judge(current, base, config)
         assert verdict["deferred"] is True  # 표본 부족·기준 없음은 예외가 아니라 보류
         assert verdict["is_drift"] is False and verdict["drift_score"] is None
 
-    verdict = detector.judge(window(100, [0.9] * 100), baseline)
+    verdict = detector.judge(window(100, [0.9] * 100), baseline, config)
     if verdict["deferred"]:
         assert verdict["is_drift"] is False and verdict["drift_score"] is None
 

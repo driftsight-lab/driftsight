@@ -122,6 +122,27 @@ async def test_apply_records_injection_change_and_event() -> None:
     await get_engine().dispose()
 
 
+async def test_index_drop_ratio_is_recorded_as_retrieval_change() -> None:
+    """SCN-005: 문서 제외 비율도 런타임 검색 설정 버전으로 기록된다(IS-6 안 A)."""
+    switcher, _, (_, real_id) = await _setup()
+    deploy_retrieval_id = switcher.rt.versions.retrieval.id  # type: ignore[union-attr]
+
+    change_id = await switcher.apply(
+        {"index_drop_ratio": 0.3}, actor="SCN-005", now=T0, event_id=real_id
+    )
+
+    async with get_sessionmaker()() as session:
+        change = await session.get(VersionChange, change_id)
+        event = await session.get(InjectionEvent, real_id)
+    assert change is not None and change.kind == "retrieval" and change.source == "injection"
+    assert change.from_version_id == deploy_retrieval_id
+    assert event is not None and event.version_change_id == change_id
+    assert switcher.rt.retriever.index.cfg.index_drop_ratio == 0.3
+    await switcher.restore(actor="SCN-005:restore", now=T0 + timedelta(minutes=60))
+    assert switcher.rt.retriever.index.cfg.index_drop_ratio == 0.0
+    await get_engine().dispose()
+
+
 async def test_restore_returns_to_deploy_and_records_it() -> None:
     switcher, _, (_, real_id) = await _setup()
     deploy_prompt_id = switcher.rt.versions.prompt.id  # type: ignore[union-attr]
