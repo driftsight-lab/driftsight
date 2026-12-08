@@ -17,10 +17,12 @@ import {
 import { EmptyState } from '@/components/Panel';
 import { percent, score, usd } from '@/lib/format';
 
-import { perDay, sameValue } from './data';
+import { perDay, sameValue, SIM_DAYS } from './data';
 import type { RoutingSimulation } from './types';
 
 // 차트 색은 globals.css의 CSS 변수(디자인 토큰)를 쓴다. `r`이 클수록 진한 선이다.
+// 범례 아이콘은 투명도를 반영하지 않아 선마다 점선 모양을 달리해 범례에서도 구분한다.
+const DASHES = ['', '8 4', '4 4', '2 3', '12 4 2 4', '1 3'];
 const COLOR = {
   line: 'var(--chart-line)',
   selected: 'var(--chart-drift)',
@@ -78,9 +80,9 @@ function PointTooltip({ active, payload }: TooltipProps<number, string>) {
 }
 
 function emptyReason(sim: RoutingSimulation): string {
-  if (sim.grid.length === 0) return `최근 7일에 1단계 결과가 있는 트레이스가 없습니다.`;
+  if (sim.grid.length === 0) return `최근 ${SIM_DAYS}일에 1단계 결과가 있는 트레이스가 없습니다.`;
   if (sim.baseline.fullJudgeCostUsd === null) {
-    return '최근 7일에 2단계 결과가 없어 비용을 계산할 수 없습니다.';
+    return `최근 ${SIM_DAYS}일에 2단계 결과가 없어 비용을 계산할 수 없습니다.`;
   }
   return '무작위 표본으로 2단계를 받은 결과가 없어 누락률을 계산할 수 없습니다.';
 }
@@ -119,7 +121,7 @@ export function TradeoffChart({
             tickFormatter={(v: number) => usd(v)}
             fontSize={12}
             label={{
-              value: '일일 LLM 채점 비용 (최근 7일 평균)',
+              value: `일일 LLM 채점 비용 (최근 ${SIM_DAYS}일 평균)`,
               position: 'bottom',
               fontSize: 12,
             }}
@@ -135,7 +137,7 @@ export function TradeoffChart({
           />
           <Tooltip content={<PointTooltip />} />
           <Legend verticalAlign="top" height={28} />
-          {series.map((s) => (
+          {series.map((s, i) => (
             <Line
               key={s.sampleRate}
               data={s.points}
@@ -143,6 +145,8 @@ export function TradeoffChart({
               name={`r ${percent(s.sampleRate, 0)}`}
               stroke={COLOR.line}
               strokeOpacity={0.3 + 0.7 * (s.sampleRate / maxRate)}
+              strokeDasharray={DASHES[i % DASHES.length]}
+              legendType="plainline"
               dot={{ r: 3 }}
               isAnimationActive={false}
             />
