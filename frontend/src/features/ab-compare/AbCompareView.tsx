@@ -63,7 +63,8 @@ export function AbCompareView() {
   const [submitted, setSubmitted] = useState<Selection | null>(null);
 
   const versions = useApiQuery(`versions:${kind}`, () => fetchVersions(kind));
-  const list = versions.data?.content ?? [];
+  // 조회 훅은 key가 바뀌어도 이전 목록을 남긴다 — 종류를 바꾼 직후 이전 종류 버전을 고르지 않게 거른다
+  const list = (versions.data?.content ?? []).filter((v) => v.kind === kind);
   // 고르기 전에는 직전 버전(A)과 최신 버전(B)을 기본으로 둔다. 목록은 최신 생성순이다.
   const idA = pickA ?? list[1]?.versionId ?? null;
   const idB = pickB ?? list[0]?.versionId ?? null;
@@ -130,7 +131,7 @@ export function AbCompareView() {
           <p className="mt-3 text-sm text-slate-500">버전 목록을 불러오는 중…</p>
         )}
         {versions.error && <p className="mt-3 text-sm text-red-600">{versions.error.message}</p>}
-        {versions.data && list.length < 2 && (
+        {versions.data && !versions.loading && !versions.error && list.length < 2 && (
           <p className="mt-3 text-sm text-slate-500">
             비교하려면 이 종류의 버전이 2개 이상 있어야 합니다.
           </p>
@@ -146,7 +147,7 @@ export function AbCompareView() {
         <p className="text-sm text-red-600">{compare.error.message}</p>
       )}
 
-      {result && !compare.loading && (
+      {result && !compare.loading && !compare.error && (
         <>
           <p className="text-xs text-slate-500">
             <span className="rounded bg-slate-200 px-2 py-0.5 text-slate-700">전체 기간 비교</span>
