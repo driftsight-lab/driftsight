@@ -183,7 +183,8 @@ def prepared(dump: dict[str, list[dict[str, Any]]]) -> tuple[Any, ...]:
 
 
 def test_dump_includes_task_d_tables() -> None:
-    assert {"incidents", "agent_steps", "versions"} <= set(QUERIES)
+    assert {"incidents", "agent_steps"} <= set(QUERIES)
+    assert "versions" not in QUERIES  # 평가에서 읽지 않는다
 
 
 def test_match_first_incident_after_injection_inside_run() -> None:
@@ -289,6 +290,56 @@ def test_other_outcome_is_not_decoy() -> None:
     out = metrics["overall"]["agent"]["top1_outcomes"]
     assert out["other"] == 1 and out["decoy"] == 1
     assert metrics["overall"]["agent"]["other_rate"] == 0.5
+
+
+def _by_id(dump: dict[str, list[dict[str, Any]]], iid: str) -> dict[str, Any]:
+    return next(i for i in dump["incidents"] if i["id"] == iid)
+
+
+def test_pending_investigation_is_excluded_from_agent_metrics() -> None:
+    dump = build_dump()
+    r2 = _by_id(dump, "r2")  # 조사 미완료: 결론 없음, 폴백 아님
+    r2["agent_result"], r2["top1_version_change_id"] = None, None
+    metrics, rows = rca.evaluate(*prepared(dump), {}, CFG)
+    o = metrics["overall"]
+    assert (o["agent_runs"], o["fallback_runs"], o["pending_runs"]) == (1, 1, 1)
+    assert o["agent"]["n"] == 1 and o["agent"]["top1_accuracy"] == 1.0
+    assert next(r for r in rows if r["run_id"] == "r2")["state"] == "pending"
+
+
+def test_runs_without_correct_change_are_counted() -> None:
+    dump = build_dump()
+    for e in dump["events"]:  # r3의 정답 이벤트가 변경 이력에 연결되지 않은 경우
+        if e["run_id"] == "r3" and not e["is_decoy"]:
+            e["version_change_id"] = None
+    metrics, rows = rca.evaluate(*prepared(dump), {}, CFG)
+    assert metrics["overall"]["runs_without_correct_change"] == 1
+    assert next(r for r in rows if r["run_id"] == "r3")["has_correct_change"] is False
+
+
+def test_mismatch_counters_flag_inconsistent_results() -> None:
+    dump = build_dump()
+    r1 = _by_id(dump, "r1")
+    r1["top1_version_change_id"] = r1["agent_result"]["candidates"][1]["change_id"]  # 1순위와 다름
+    r4 = _by_id(dump, "r4")  # 폴백 저장값이 재계산 기준선(감지 직전 변경)과 다름
+    other = r4["agent_result"]["candidates"][0]["change_id"] - 1
+    r4["top1_version_change_id"] = other
+    r4["agent_result"]["candidates"][0]["change_id"] = other
+    metrics, _ = rca.evaluate(*prepared(dump), {}, CFG)
+    assert metrics["overall"]["agent"]["top1_candidate_mismatch"] == 1
+    assert metrics["overall"]["fallback"]["baseline_mismatch"] == 1
+
+
+def test_aux_baseline_picks_decoy_when_trigger_window_starts_before_injection() -> None:
+    dump = build_dump()
+    dump["quality_windows"][0]["window_start"] = iso(25)  # r1 트리거 창: 디코이(+20)·정답(+30) 사이
+    labels, incidents, changes = prepared(dump)
+    inc = next(i for i in incidents if i.id == "r1")
+    base = rca.baseline_top1(inc, changes, CFG)
+    (correct,) = labels[0].correct
+    (decoy,) = labels[0].decoy
+    assert base["detected_at"] == correct  # 기본 기준선은 감지 직전 변경
+    assert base["estimated_start_at"] == decoy  # 보조 기준선은 저하 시작 직전 = 디코이
 
 
 def write_ratings(path: Path, rows: list[tuple[str, str, str]]) -> Path:

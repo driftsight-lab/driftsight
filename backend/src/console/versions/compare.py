@@ -23,7 +23,9 @@ from src.shared.models.enums import EvalLabel
 
 ALPHA = 0.05
 MIN_SAMPLES = 30  # policies.md > 3.4 드리프트 판정 최소 표본과 같은 값
-HISTOGRAM_BINS = np.linspace(0.0, 1.0, 11)  # 0.1 간격 10칸, 마지막 칸은 1.0 포함
+# 0.1 간격 10칸, 마지막 칸은 1.0 포함. linspace는 0.3·0.6·0.7 경계에 부동소수 오차가 생겨
+# 정확히 그 점수(NUMERIC에서 변환된 값)가 한 칸 아래로 들어간다 — 정수를 10으로 나눠 만든다
+HISTOGRAM_BINS = np.arange(11) / 10
 TEST_NAME = "mann_whitney_u"
 
 # 비교할 수 있는 버전 종류 → traces 컬럼 (화이트리스트)

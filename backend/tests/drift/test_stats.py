@@ -38,3 +38,26 @@ def test_split_by_window_keeps_window_order_and_half_open_bounds() -> None:
         [sample(0, 0.1), sample(4.99, 0.2), sample(5, 0.3), sample(11, 0.4)],
     )
     assert [list(s["scores"]) for s in got] == [[0.3], [0.1, 0.2]]
+
+
+def test_window_stats_with_embeddings_keeps_only_present_vectors() -> None:
+    samples = [
+        TraceSample(T0, 0.9, False, (1.0, 0.0)),
+        TraceSample(T0 + timedelta(minutes=1), 0.8, False),  # 임베딩 없음(아직 생성 전·다른 모델)
+        TraceSample(T0 + timedelta(minutes=2), 0.7, False, (0.0, 1.0)),
+    ]
+    stats = window_stats(Window(T0, T0 + W), samples, with_embeddings=True)
+    assert stats["sample_count"] == 3
+    assert [tuple(v) for v in stats["embeddings"]] == [(1.0, 0.0), (0.0, 1.0)]
+
+
+def test_window_stats_with_embeddings_but_none_present_is_empty_list() -> None:
+    stats = window_stats(Window(T0, T0 + W), [sample(0, 0.9)], with_embeddings=True)
+    assert list(stats["embeddings"]) == []
+
+
+def test_split_by_window_passes_embeddings_flag() -> None:
+    got = split_by_window(
+        [Window(T0, T0 + W)], [TraceSample(T0, 0.9, False, (1.0,))], with_embeddings=True
+    )
+    assert [list(v) for v in got[0]["embeddings"]] == [[1.0]]

@@ -1,7 +1,7 @@
 """임베딩 거리 판정기 — 판정 규칙(ADR-029)과 DriftVerdict 불변식(interfaces.md > 7.4).
 
-공통 계약 테스트 `check_drift_detector`는 임베딩 없는 창을 넘기므로 이 판정기에는 쓰지 않는다.
-같은 불변식을 여기서 따로 검사한다. 계약 테스트 데이터 보완은 Monitor 임베딩 연결 작업에서 한다.
+공통 계약 테스트 `check_drift_detector`는 임베딩이 있는 창으로 이 판정기도 검사한다.
+DriftVerdict 불변식은 경계 사례마다 여기서도 따로 검사한다.
 """
 
 import copy
@@ -11,11 +11,13 @@ import time
 
 import pytest
 
-from src.drift.detectors import REGISTRY
+from src.drift.detectors import REGISTRY, build_bindings
 from src.drift.embedding_distance import EmbeddingDistanceDetector
+from src.drift.settings import DriftSettings
 from src.interfaces.exceptions import DriftConfigError, DriftInputError
 from src.interfaces.protocols import DriftDetector
 from src.interfaces.types import DriftDetectorName, DriftMetric, WindowStats
+from tests.interfaces.contract import check_drift_detector
 
 DIM = 384  # all-MiniLM-L6-v2 (erd.md > embeddings)
 CFG = {"threshold": 0.1}
@@ -63,6 +65,10 @@ def test_protocol_and_identifiers() -> None:
     assert isinstance(det, DriftDetector)
     assert det.name == DriftDetectorName.EMBEDDING_DISTANCE == "embedding_distance"
     assert det.required_metric == DriftMetric.EMBEDDING_DISTANCE == "embedding_distance"
+
+
+def test_passes_drift_detector_contract() -> None:
+    check_drift_detector(EmbeddingDistanceDetector(), CFG)
 
 
 def test_same_direction_is_zero_distance() -> None:
@@ -165,6 +171,23 @@ def test_zero_norm_centroid_is_input_error() -> None:
         EmbeddingDistanceDetector().judge(current, BASE, CFG)
 
 
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("where", ["current", "baseline"])
+def test_non_finite_embedding_is_input_error(bad: float, where: str) -> None:
+    # NaN이 max(0.0, nan) = 0.0으로 바뀌어 정상 창(drift_score 0.0)으로 기록되면 안 된다
+    broken = [bad] + E0[1:]
+    current = win([broken] + [E0] * 29) if where == "current" else win([E0] * 30)
+    baseline = [win([broken] + [E0] * 39)] + BASE[1:] if where == "baseline" else BASE
+    with pytest.raises(DriftInputError):
+        EmbeddingDistanceDetector().judge(current, baseline, CFG)
+
+
+def test_opposite_infinities_in_one_component_is_input_error() -> None:
+    current = win([[math.inf] + E0[1:], [-math.inf] + E0[1:]] + [E0] * 28)
+    with pytest.raises(DriftInputError):
+        EmbeddingDistanceDetector().judge(current, BASE, CFG)
+
+
 def test_does_not_mutate_inputs() -> None:
     current, baseline = win([unit((1, 1.0))] * 30), copy.deepcopy(BASE)
     before = copy.deepcopy((current, baseline))
@@ -196,6 +219,15 @@ def test_judge_within_100ms() -> None:
     assert time.perf_counter() - started < 0.1
 
 
-def test_not_registered_until_monitor_supplies_embeddings() -> None:
-    # 이슈 #137 범위: Monitor가 WindowStats.embeddings를 채운 뒤 등록한다
-    assert "embedding_distance" not in REGISTRY
+def test_registered_with_threshold_from_settings() -> None:
+    # Monitor가 WindowStats.embeddings를 채우므로 등록한다. 임계값은 설정으로만 받는다
+    settings = DriftSettings(
+        database_url="postgresql+asyncpg://u:p@localhost:5432/db",  # type: ignore[arg-type]
+        drift_detectors="embedding_distance:embedding_distance",
+        drift_incident_detector="embedding_distance:embedding_distance",
+        drift_embedding_threshold=0.15,
+    )
+    (binding,) = build_bindings(settings, REGISTRY)
+    assert isinstance(binding.detector, EmbeddingDistanceDetector)
+    assert binding.pair == ("embedding_distance", "embedding_distance")
+    assert binding.config == {"threshold": 0.15}

@@ -44,6 +44,8 @@
 
 #### [서비스 파트] YAML ✅
 
+> **반복 실행 제외 (2026-12-08).** `chunk_size` 변경은 코퍼스 재색인이 필요한데 주입 실행기는 런타임에 재색인하지 않는다(injection-scenarios.md 4.2). 회차마다 다른 청크 크기의 색인을 따로 만들어 교체해야 해서 반복 실행(9.4)에서 뺀다. 아래 YAML은 설계 기록으로 두고 `configs/scenarios/`에는 커밋하지 않는다.
+
 ```yaml
 scenario_id: SCN-004
 title: "청크 크기 변경"
@@ -53,11 +55,11 @@ difficulty: HARD
 label: 1
 injected: true
 
-baseline:
-  prompt: qa-v1.2
-  model: claude-small-gen
-  top_k: 5
-  chunk_size: 512
+baseline:                     # 배포 설정과 같은 값 (configs/retrieval/rag-retrieval-v1.yaml)
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
 
 traffic:
   question_set: msmarco_eval_v1
@@ -68,13 +70,17 @@ seed: 45
 
 events:
   - at_minute: 22
-    change: { llm_timeout_sec: 40 }
+    change: { model: rag-gen-v1-noop }    # 주석만 다른 모델 설정 사본
     is_decoy: true
-    note: "디코이(D-TIMEOUT). 정상 구간에서는 발동하지 않는다"
+    note: "디코이(D-NOOP). 정답 8분 전"
   - at_minute: 30
     change: { chunk_size: 1024 }
     is_decoy: false
     note: "정답. 재인덱싱이 수반된다"
+  - at_minute: 31
+    change: { prompt: rag-qa-v1-noop }    # 끝 빈 줄만 다른 프롬프트 사본
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전"
 
 expected:
   detectable_by: [ks_test]
@@ -89,8 +95,9 @@ metadata:
 
 #### [서비스 파트] 디코이 구성 ✅
 
-- 디코이 수: 1건 (`D-TIMEOUT`)
-- 배치: 정답 주입 8분 전
+- 디코이 수: 2건 (`D-NOOP`)
+- 배치: 정답 주입 8분 전(모델 사본), 정답 주입 1분 뒤(프롬프트 사본)
+- LLM 타임아웃 디코이(`D-TIMEOUT`)는 버전 종류가 없어 변경 이력에 남지 않으므로 쓰지 않는다(injection-scenarios.md 5.3).
 
 #### [서비스 파트] 실행 주의 ✅
 

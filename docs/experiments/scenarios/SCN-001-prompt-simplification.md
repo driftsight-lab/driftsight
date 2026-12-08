@@ -75,11 +75,15 @@ events:
   - at_minute: 20
     change: { model: rag-gen-v1-noop }   # 주석만 다른 같은 모델 설정 — 해시만 바뀐다
     is_decoy: true
-    note: "디코이(D-NOOP). 정답 주입 직전에 무관한 변경을 섞어 규칙 기반 기준선을 무력화한다"
+    note: "디코이(D-NOOP). 정답 10분 전 — 정답 앞 디코이(injection-scenarios.md 5.2 규칙 4)"
   - at_minute: 30
     change: { prompt: rag-qa-v1-terse }
     is_decoy: false
     note: "정답. 간결 지시를 유지한 채 '모르면 모른다고 답하라' 안전 지시를 빼서, 근거가 없어도 추측해 단정적으로 답하게 한다"
+  - at_minute: 31
+    change: { model: rag-gen-v1 }        # 원래 모델 파일로 되돌림 — 설정값이 같고 해시만 바뀐다
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전. 감지 직전 변경을 고르는 기준선이 정답을 고르지 않게 한다. 정답과 다른 종류라 정답을 되돌리지 않는다"
 
 expected:
   detectable_by: [ks_test, embedding_distance]
@@ -94,8 +98,8 @@ metadata:
 
 #### [서비스 파트] 디코이 구성 ✅
 
-- 디코이 수: 1건 (`D-NOOP`)
-- 배치: 정답 주입 10분 전
+- 디코이 수: 2건 (`D-NOOP`)
+- 배치: 정답 주입 10분 전(모델 사본으로 교체), 정답 주입 1분 뒤(원래 모델 파일로 되돌림)
 - 주의: 동일 내용 재적용은 해시가 같아 변경 이력이 남지 않는다(policies.md 3.3). **주석 한 줄을 추가해 해시만 바꾼 파일**을 별도 준비해야 한다.
 - 구현: `configs/models/rag-gen-v1-noop.yaml` — `rag-gen-v1`과 설정값이 같고 주석만 다르다. 생성 모델·토큰 상한이 그대로라 응답에 영향이 없다.
 

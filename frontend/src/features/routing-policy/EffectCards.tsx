@@ -1,6 +1,6 @@
 import { percent, usd } from '@/lib/format';
 
-import { perDay } from './data';
+import { perDay, SIM_DAYS } from './data';
 import type { SimulationCell } from './types';
 
 function Card({ title, value, sub }: { title: string; value: string; sub: string }) {
@@ -13,7 +13,7 @@ function Card({ title, value, sub }: { title: string; value: string; sub: string
   );
 }
 
-/** 선택한 설정의 예상 효과 — api.md 6.2 격자 한 칸. 비용은 최근 7일 합계를 하루치로 나눈다. */
+/** 선택한 설정의 예상 효과 — api.md 6.2 격자 한 칸. 비용은 조회 기간 합계를 하루치로 나눈다. */
 export function EffectCards({
   cell,
   fullJudgeCostUsd,
@@ -40,7 +40,7 @@ export function EffectCards({
       <Card
         title="일일 LLM 채점 비용"
         value={usd(perDay(cell?.estimatedCostUsd ?? null))}
-        sub={`최근 7일 평균 · 전수 검사 ${usd(perDay(fullJudgeCostUsd))}`}
+        sub={`최근 ${SIM_DAYS}일 평균 · 전수 검사 ${usd(perDay(fullJudgeCostUsd))}`}
       />
       <Card title="예상 절감률" value={percent(cell?.savingRate)} sub="2단계 호출 수 기준" />
     </div>

@@ -377,7 +377,7 @@ erDiagram
 
 **비고**
 
-- `source`를 나눈 이유는 평가 때문이다. 주입 실험의 Top-1 정확도는 `source='injection'` 행을 정답으로 삼고, `deploy`·`console` 행은 디코이로 함께 후보에 올라간다(ADR-026).
+- `source`를 나눈 이유는 평가 때문이다. 주입 실험의 정답과 디코이는 모두 `source='injection'` 행이고 `injection_events.is_decoy`로 구분한다. 정답은 `is_decoy=false` 이벤트가 가리키는 행이다. 같은 조사 범위의 `deploy`·`console` 행도 원인 후보에 함께 올라가 오답 후보가 된다(ADR-026).
 - 시간 정밀도가 곧 탐지 지연 측정의 정밀도이므로 `changed_at`은 적용 완료 시각을 밀리초까지 기록한다.
 
 ### 5.3 검사 도메인
@@ -555,8 +555,8 @@ erDiagram
 | metric | VARCHAR(50) | CHECK | N | — | 저하가 감지된 지표 |
 | detector_name | VARCHAR(50) | CHECK | N | — | 인시던트를 만든 판정기 |
 | trigger_window_id | BIGINT | FK → quality_windows.id, RESTRICT | N | — | 트리거가 된 집계 창 |
-| detected_at | TIMESTAMPTZ | — | N | — | 감지 시각 |
-| estimated_start_at | TIMESTAMPTZ | — | Y | — | 저하 시작 추정 시각. **탐지 지연 = `detected_at` − `injection_events.applied_at` 계산 기준** |
+| detected_at | TIMESTAMPTZ | — | N | — | 감지 시각. **온라인 탐지 지연 = `detected_at` − `injection_events.applied_at`(정답)** |
+| estimated_start_at | TIMESTAMPTZ | — | Y | — | 저하 시작 추정 시각 |
 | status | VARCHAR(20) | CHECK | N | — | `OPEN` / `INVESTIGATING` / `RESOLVED` / `DISMISSED` |
 | agent_result | JSONB | — | Y | — | 원인 후보 전체 순위·신뢰도·근거(구조화 JSON). Top-3 정확도는 이 배열에서 계산 |
 | agent_fallback | BOOLEAN | — | N | — | 상한 도달로 규칙 기반 결과를 쓴 경우 true |
@@ -586,7 +586,7 @@ erDiagram
 
 - **원인 후보 정규화 설계**: 전체 순위는 `agent_result` JSONB에, 1순위만 `top1_version_change_id` FK로 정규화한다. `incident_candidates` 별도 테이블을 두지 않은 이유는 Top-1 정확도 자동 채점이 FK 조인 1회로 충분하고, 이번 범위에서 후보 수가 적다(3~5개). 후보 목록에 대한 추가 쿼리(예: Top-3 상세 분석)가 필요해지면 정규화를 검토한다.
 - `top1_version_change_id`는 `agent_result`의 1순위 후보와 항상 일치해야 한다(7장 정합성 규칙).
-- `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다.
+- `estimated_start_at`은 에이전트가 추정한 값과 실제 주입 시각을 구분해 기록한다. 온라인 탐지 지연은 `detected_at − injection_events.applied_at`으로 계산한다. 인시던트가 없는 오프라인 재판정은 첫 드리프트 판정 창의 끝을 감지 시각으로 쓴다(오프라인 탐지 지연, policies.md 9.1).
 - `agent_fallback=true`인 인시던트는 에이전트 성능 평가 모집단에서 제외한다.
 - **`agent_result` 구조** — 에이전트 결론과 규칙 기반 폴백이 같은 구조를 쓴다(api.md 5.3 `causeCandidates`의 원천).
 
@@ -637,7 +637,8 @@ erDiagram
 
 **비고**
 
-- 이 테이블의 행 수와 토큰 합계가 과제 D의 "조사 1건당 호출 수·비용" 지표다.
+- 이 테이블의 행 수가 과제 D의 "조사 1건당 도구 호출 수"다. 행은 도구를 호출한 LLM 턴만 남기므로 `input_tokens`·`output_tokens` 합계는 도구 호출 턴의 합계다.
+- 조사 1건의 토큰·비용은 최종 결론 호출까지 포함한 `incidents.agent_result.usage`를 쓴다. 정책의 토큰 상한(policies.md 3.5)과 같은 기준이다.
 - 에이전트는 read-only 계정으로 조회만 하고, 이 테이블에 쓰는 주체는 에이전트를 호출한 서비스 코드다(ADR-007).
 
 #### notifications
@@ -752,7 +753,7 @@ erDiagram
 **비고**
 
 - Top-1 정확도 자동 채점은 `incidents.top1_version_change_id = injection_events.version_change_id AND is_decoy = false` 조인으로 계산한다.
-- `is_decoy=true` 이벤트를 섞는 이유는 "하락 직전 변경을 고르는" 규칙 기반 기준선이 자동으로 정답이 되지 않게 하기 위해서다(ADR-026).
+- `is_decoy=true` 이벤트를 섞는 이유는 "감지 직전 변경을 고르는" 규칙 기반 기준선이 자동으로 정답이 되지 않게 하기 위해서다(ADR-026). 그래서 디코이는 정답 앞뿐 아니라 정답 뒤·감지 전에도 둔다(injection-scenarios.md 5.2 규칙 4).
 - `applied_at`이 NULL인 이벤트가 있으면 해당 회차는 `ABORTED` 처리하고 지표에서 제외한다.
 
 ### 5.6 계정 도메인
@@ -1294,15 +1295,22 @@ SELECT e.routed_reason,
  WHERE t.started_at >= $1 AND t.started_at < $2  -- traces.started_at 기준
  GROUP BY e.routed_reason;
 
--- 3) 원인 지목 Top-1 정확도 (과제 D)
+-- 3) 원인 지목 Top-1 정확도 (과제 D) — 회차 단위
+--    회차마다 정답 적용 뒤 회차 구간 [started_at, ended_at) 안에서 처음 감지된 인시던트 1건을 잇는다
 SELECT COUNT(*) FILTER (WHERE i.top1_version_change_id = e.version_change_id)::NUMERIC
        / NULLIF(COUNT(*), 0) AS top1_accuracy
-  FROM incidents i
-  JOIN injection_events e ON e.is_decoy = false
-  JOIN injection_runs r   ON r.id = e.run_id
- WHERE i.agent_fallback = false
-   AND r.mode = 'experiment' AND r.status = 'COMPLETED'
-   AND i.detected_at BETWEEN e.applied_at AND e.applied_at + INTERVAL '30 minutes';
+  FROM injection_runs r
+  JOIN injection_events e ON e.run_id = r.id AND e.is_decoy = false
+  JOIN LATERAL (
+       SELECT x.top1_version_change_id, x.agent_fallback, x.agent_result
+         FROM incidents x
+        WHERE x.detected_at >= e.applied_at
+          AND x.detected_at >= r.started_at AND x.detected_at < r.ended_at
+        ORDER BY x.detected_at
+        LIMIT 1) i ON true
+ WHERE r.mode = 'experiment' AND r.status = 'COMPLETED'
+   AND i.agent_fallback = false
+   AND i.agent_result IS NOT NULL;   -- 조사 미완료 제외
 
 -- 4) 창 집계 쿼리 뼈대 (Drift Monitor, traces.started_at 기준)
 SELECT t.trace_id,

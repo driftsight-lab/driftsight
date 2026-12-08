@@ -105,6 +105,7 @@ DRIFT_NOTIFY_COOLDOWN_MINUTES=30          # 동일 dedup_key 알림 재발송 �
 DRIFT_SETTLE_SECONDS=30                    # 창 종료 후 판정까지 기다리는 정착 지연(초)
 DRIFT_DETECTORS=fixed_threshold:quality_score,fixed_threshold:hallucination_rate   # 판정할 판정기:지표 쌍
 DRIFT_INCIDENT_DETECTOR=fixed_threshold:quality_score   # 인시던트를 만드는 1쌍 (DRIFT_DETECTORS 중 하나)
+DRIFT_EMBEDDING_THRESHOLD=                 # embedding_distance 판정기를 켤 때만 필수 — 코사인 거리 임계값(0~2)
 CONSOLE_PUBLIC_URL=http://localhost:3000   # 알림 본문의 콘솔 링크 기준 주소 (브라우저에서 여는 프론트엔드 주소)
 AGENT_URL=http://agent:8004                # 원인 분석 에이전트 내부 주소 — 비우면 규칙 기반 결과로 닫는다
 
@@ -330,6 +331,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | `DRIFT_SETTLE_SECONDS` | `30` | 창이 닫힌 뒤 판정까지 기다리는 시간(초). 창 종료 직전 요청의 1단계 검사가 끝나기를 기다린다. 창 길이보다 짧아야 한다. 1단계 처리량이 낮아 검사가 밀리면 늘린다 (정책 3.4 판정 시점). |
 | `DRIFT_DETECTORS` | `fixed_threshold:quality_score,fixed_threshold:hallucination_rate` | 판정할 `판정기:지표` 쌍 목록(쉼표 구분). 쌍마다 `quality_windows`에 1행씩 기록한다. 판정기는 `fixed_threshold`·`ks_test`·`embedding_distance`, 지표는 `quality_score`·`hallucination_rate`·`embedding_distance`. 구현체가 등록되지 않은 판정기를 넣으면 기동이 멈춘다. |
 | `DRIFT_INCIDENT_DETECTOR` | `fixed_threshold:quality_score` | 인시던트를 만드는 1쌍. `DRIFT_DETECTORS`에 있어야 한다. 나머지 쌍은 기록만 한다 (정책 3.4). |
+| `DRIFT_EMBEDDING_THRESHOLD` | *(없음)* | **조건부 필수.** `embedding_distance` 판정기의 코사인 거리 임계값(0~2). 이 판정기를 `DRIFT_DETECTORS`에 넣으면 필수이고, 비어 있으면 기동이 멈춘다. 값은 정상 구간 분위수 보정(과제 C) 결과로 정하며 문서에 정해진 값은 없다. 예: `DRIFT_DETECTORS=fixed_threshold:quality_score,ks_test:quality_score,embedding_distance:embedding_distance`. Drift Monitor는 `EMBEDDING_REPO`·`EMBEDDING_REVISION`(🤗 HuggingFace Hub)으로 워커와 같은 임베딩 모델 이름을 만들어 그 임베딩끼리만 비교한다. |
 | `CONSOLE_PUBLIC_URL` | `http://localhost:3000` | Slack 알림 본문의 인시던트 링크(`{주소}/incidents?id=...`) 기준 주소. 알림을 받는 사람이 브라우저로 여는 프론트엔드 주소를 넣는다. |
 | `AGENT_URL` | (compose: `http://agent:8004`) | 원인 분석 에이전트 내부 조사 API 주소(api.md 13). Drift Monitor가 인시던트 조사를 맡기고 결과를 저장한 뒤 알린다. 비어 있거나 응답이 없으면 규칙 기반 결과(직전 변경 지목)로 닫는다 (정책 3.5). |
 
@@ -350,7 +352,7 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 | 변수 | 기본값 | 필수 | 설명 |
 | --- | --- | --- | --- |
 | `AGENT_PORT` | `8004` | — | 원인 분석 에이전트 API 포트. |
-| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트 전용 **읽기 전용** DB 계정 DSN. `<PASSWORD>` 교체 필요. |
+| `AGENT_DB_DSN` | `postgresql+asyncpg://driftsight_ro:<PASSWORD>@postgres:5432/driftsight` | **필수** | 에이전트가 쓰는 **읽기 전용** DB 계정(`driftsight_ro`) DSN. `<PASSWORD>` 교체 필요. 같은 계정을 실험 분석 덤프도 쓴다(아래 🧪 실험 스크립트). |
 | `AGENT_MAX_CALLS` | `12` | — | 도구 호출 상한. 초과 시 규칙 기반 결과(`agent_fallback=true`)로 대체 (정책 3.5). |
 | `AGENT_MAX_TOKENS` | `60000` | — | 토큰 소비 상한. 초과 시 동일하게 폴백. |
 
@@ -359,6 +361,29 @@ WORKER_ONNX_THRESHOLD 0.8 → 더 적게 잡힘, 비용↓, 미탐↑
 > Agent는 DB를 **조회 전용**으로만 접근해야 한다. 쓰기 권한이 있는 계정을 절대 사용하지 않는다 (ADR-007). 조사 결과·도구 호출 기록 저장은 Drift Monitor가 한다(api.md 13).
 `driftsight_ro` 계정은 Alembic 마이그레이션(`agent read-only role`)이 만든다. 역할은 `public` 스키마 SELECT만 가지며, 마이그레이션 실행 시 `AGENT_DB_DSN`이 있으면 그 비밀번호로 로그인을 허용한다(없으면 NOLOGIN).
 > 
+
+실험 분석 덤프 스크립트(`model/`)도 이 계정을 함께 쓴다. 덤프는 `SELECT`만 실행하고 트랜잭션을 READ ONLY로 열어 쓰기 권한이 필요 없다. 그래서 덤프용 비밀번호는 `AGENT_DB_DSN`의 비밀번호와 같다.
+
+---
+
+### 🧪 실험 스크립트 (`model/`)
+
+과제 C·D 오프라인 평가 스크립트(`model/src/evaluate/`)가 로컬 DB에서 주입 실험 회차 데이터를 덤프할 때 쓰는 접속 변수다. 스크립트는 셸 환경 변수만 읽는다. `.env`를 불러오지 않고 compose 서비스도 아니므로 `.env`·`.env.example`에는 넣지 않는다.
+
+| 변수 | 기본값 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `EXPERIMENT_DB_DSN` | *(없음)* | 덤프 시 **필수** | 읽기 전용 계정 `driftsight_ro`의 DSN. 형식 `postgresql://driftsight_ro:<PASSWORD>@localhost:5433/driftsight`. `postgresql+asyncpg://` 형식도 받는다. `5433`은 `POSTGRES_HOST_PORT` 기본값이다. |
+
+```bash
+# model/ 에서, 비밀번호는 별도 터미널에서 입력한다 (파일·셸 기록에 남기지 않는다)
+read -rs -p "driftsight_ro password: " PW; echo
+export EXPERIMENT_DB_DSN="postgresql://driftsight_ro:${PW}@localhost:5433/driftsight"
+uv run python -m src.evaluate.drift_export --config configs/drift/c_offline.yaml
+unset PW EXPERIMENT_DB_DSN
+```
+
+- 덤프가 읽는 테이블: `injection_runs`·`injection_events`·`traces`·`evaluations`·`version_changes`·`quality_windows`·`embeddings`·`incidents`·`agent_steps`. `driftsight_ro`는 `public` 스키마 전체에 SELECT만 있어(기본 권한 포함) 새 테이블도 따로 권한을 주지 않는다.
+- 쓰기 권한이 있는 `DATABASE_URL` 계정은 쓰지 않는다 (ADR-007과 같은 원칙).
 
 ---
 

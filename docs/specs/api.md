@@ -502,6 +502,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - 모집단은 해당 버전이 연결되고 **버전 3종이 모두 연결된** 트레이스 중 1단계 결과가 있는 것이다(policies.md 3.1). `from`·`to`를 주면 `traces.started_at`의 `[from, to)`로 좁힌다(최대 90일).
 - 점수는 2.2와 같은 품질 점수(단계별 최신 평가, stage 2 우선)다. `stdScore`는 표본 표준편차이고 표본이 2건 미만이면 `null`이다.
 - `scoreHistogram[]`은 0.1 간격 10칸의 건수다. 마지막 칸은 1.0을 포함한다.
+- `hallucinationRate`는 2.2와 같은 정의다. 1단계 결과가 있는 트레이스 중 최종 라벨이 `HALLUCINATED`인 비율이며 `UNVERIFIABLE`도 분모에 들어간다. 6.2의 `UNVERIFIABLE` 제외는 누락률 추정 비율(`p̂_low`·`p̂_high`)에만 해당한다.
 - `avgCostUsd`는 요청 1건당 생성 비용 + 검사 비용의 평균이다.
 - `significance`는 운영 트래픽처럼 질문이 겹치지 않는 독립 표본을 전제로 품질 점수에 Mann–Whitney U 양측 검정(α=0.05)을 쓴다(experiments/protocol.md 참고절). `testName`은 `mann_whitney_u`다.
 - 두 버전 중 하나라도 표본이 **30건 미만**이면 `pValue: null`, `isSignificant: false`, `note`에 "표본 부족으로 유의성 판단 불가"를 준다. 30건은 드리프트 판정의 최소 표본(policies.md 3.4)과 같은 값이다.
@@ -589,7 +590,8 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 
 - `GET /api/v1/routing-policy/simulation` — `from`, `to`(필수), `thresholds`(기본 `0.3,0.5,0.7`), `sampleRates`(기본 `0,0.05,0.1`). 
 - 과거 1·2단계 결과를 재사용해 재계산. 실제 LLM을 다시 호출하지 않는다.
-- 응답 원소 `grid[]`: `{ threshold, sampleRate, stage2Count, estimatedCostUsd, missRate, savingRate }`, `baseline: { fullJudgeCostUsd }`, `note`.
+- 응답: `grid[]` 원소 `{ threshold, sampleRate, stage2Count, estimatedCostUsd, missRate, savingRate }`, `traceCount`, `baseline: { fullJudgeCostUsd }`, `note`.
+- `traceCount`는 아래 계산식의 `N`(기간 `[from, to)`에서 1단계 결과가 있는 트레이스 수)이다. 화면이 시뮬레이션의 기준 표본 수를 표시하는 데 쓴다.
 - 누락률은 `routedReason='sample'` 표본 기반 추정이다. 표본 비율이 0인 구간의 데이터로는 계산할 수 없어 `missRate`가 `null`일 수 있다(policies.md 3.2).
 - `thresholds`·`sampleRates`는 쉼표 구분 0.0~1.0 값 최대 10개씩이다. 범위를 벗어나면 `INVALID_ROUTING_POLICY` 422.
 
@@ -606,7 +608,7 @@ API 응답에 노출되는 상태값이다. erd.md 8장 코드값과 문자열�
 - `Ĥ_low`(점수 `< τ` 구간의 환각 추정 수) = `p̂_low × (N − T)`. `p̂_low`는 점수 `< τ`인 트레이스 중 `routedReason='sample'`로 2단계를 받은 결과의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 `missRate`는 `null`이다.
 - `Ĥ_high`(점수 `≥ τ` 구간의 환각 추정 수) = `p̂_high × T`. `p̂_high`는 점수 `≥ τ`이면서 2단계를 받은 결과(사유 무관)의 `HALLUCINATED` 비율이다. 이런 결과가 없으면 0으로 둔다.
 - `UNVERIFIABLE`은 비율 계산에서 뺀다. 각 점수 구간 안에서는 2단계를 받은 결과가 그 구간을 대표한다고 가정한다 — 이 가정을 `note`에 싣는다.
-- `N = 0`이면 `grid`는 빈 배열이다.
+- `N = 0`이면 `traceCount`는 0, `grid`는 빈 배열이다.
 
 ### 6.3 정책 적용
 
@@ -1108,7 +1110,7 @@ stateDiagram-v2
 | 채점자 신뢰도 | `AI-MDL` | 8.2 |
 | 인시던트 상세 | `AI-SVC` | 5.3, 5.4, 4.3 |
 | 버전별 A/B 비교 | `AI-MDL` | 4.2, 4.4 |
-| 2단 검사 라우팅 정책 | `AI-MDL` | 6.2, 6.3 |
+| 2단 검사 라우팅 정책 | `AI-MDL` | 6.1.1, 6.2, 6.3 |
 | 알림 설정 | `AI-SVC` | 7.1, 7.2, 7.3 |
 
 ---

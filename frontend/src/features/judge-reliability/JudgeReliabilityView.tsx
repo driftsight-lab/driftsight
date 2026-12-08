@@ -56,9 +56,7 @@ function ResultBody({ data }: { data: JudgeReliability }) {
           title="길이 편향"
           value={percent(longerWinRate)}
           note="더 긴 답변이 이긴 비율 (50%면 편향 없음)"
-          tone={
-            longerWinRate !== null && Math.abs(longerWinRate - 0.5) > 0.1 ? 'warn' : 'neutral'
-          }
+          tone={longerWinRate !== null && Math.abs(longerWinRate - 0.5) > 0.1 ? 'warn' : 'neutral'}
         />
       </div>
 
@@ -76,7 +74,7 @@ function ResultBody({ data }: { data: JudgeReliability }) {
 
 /**
  * 채점자 신뢰도 화면 — docs/ui/05-judge-reliability.png, api.md 8.2.
- * 조회 실패나 표본 0건이면 "실험 전" 상태를 표시한다.
+ * 표본 0건(결과 없음)이면 "실험 전", 조회 실패면 오류 문구를 표시한다(api.md 8.2).
  */
 export function JudgeReliabilityView() {
   const { data, error, loading } = useApiQuery<JudgeReliability>(
@@ -101,6 +99,8 @@ export function JudgeReliabilityView() {
 
       {loading && !data && !error ? (
         <p className="mt-6 text-sm text-slate-500">불러오는 중…</p>
+      ) : error ? (
+        <p className="mt-6 text-sm text-red-600">{error.message}</p>
       ) : hasResult ? (
         <ResultBody data={data} />
       ) : (

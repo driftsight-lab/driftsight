@@ -11,8 +11,8 @@ results_root: ../docs/experiments/results/D
 predictions_root: ../models/agent-rca
 
 # 회차 구분 (injection_runs.scenario_id). 대조 회차는 정답 변경이 없어 평가하지 않는다
+# 평가 대상 시나리오는 덤프에 있는 회차로 정해진다(목록을 따로 두지 않는다)
 control_scenario: SCN-000
-scenarios: [SCN-001, SCN-002, SCN-003, SCN-004, SCN-005]
 
 # Top-k (protocol.md > 과제 D: Top-1 · Top-3)
 top_k: 3

@@ -73,6 +73,7 @@ def build_monitor(settings: DriftSettings) -> tuple[DriftMonitor, InvestigationS
             metrics=metrics,
         ),
         after_commit=investigation,
+        embedding_model=settings.embedding_model_name,
     )
     return monitor, investigation
 

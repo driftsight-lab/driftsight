@@ -10,8 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.shared.config import get_settings
-from src.shared.db import create_engine
-from src.shared.models import Evaluation, Incident, QualityWindow, Trace
+from src.shared.db import create_engine, utc_now
+from src.shared.models import Embedding, Evaluation, Incident, QualityWindow, Trace
 from src.shared.models.enums import (
     EvalLabel,
     IncidentStatus,
@@ -161,3 +161,13 @@ async def add_incident(
     session.add(incident)
     await session.flush()
     return incident.id
+
+
+async def add_embedding(
+    session: AsyncSession, trace_pk: int, vector: list[float], *, model_name: str
+) -> None:
+    """트레이스 1건의 응답 임베딩(erd.md > embeddings, 1:1)."""
+    session.add(
+        Embedding(trace_pk=trace_pk, vector=vector, model_name=model_name, created_at=utc_now())
+    )
+    await session.flush()

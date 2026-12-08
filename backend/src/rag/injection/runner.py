@@ -36,7 +36,7 @@ if TYPE_CHECKING:  # main이 이 모듈을 import하므로 순환을 피한다
 
 logger = logging.getLogger(__name__)
 
-RUNTIME_KEYS = ("prompt", "model", "top_k")
+RUNTIME_KEYS = ("prompt", "model", "top_k", "index_drop_ratio")
 
 
 class RunnerBusyError(RuntimeError):

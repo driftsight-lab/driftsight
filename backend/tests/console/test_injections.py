@@ -78,7 +78,7 @@ def test_scenario_list_reports_valid_and_invalid(tmp_path: Path) -> None:
 
     items = {i["scenarioId"]: i for i in list_scenarios(InjectionDeps(configs, None))}
 
-    assert items["SCN-001"]["valid"] is True and items["SCN-001"]["eventCount"] == 2
+    assert items["SCN-001"]["valid"] is True and items["SCN-001"]["eventCount"] == 3
     assert items["SCN-001"]["traffic"] == {
         "questionSet": "msmarco_eval_v1",
         "rps": 0.5,

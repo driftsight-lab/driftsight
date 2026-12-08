@@ -27,10 +27,10 @@
 
 | 판정 | 기준 |
 | --- | --- |
-| POSITIVE (1) | `top_k: 5 → 2` 변경이 원인 |
+| POSITIVE (1) | `top_k: 4 → 2` 변경이 원인 |
 | NEGATIVE (0) | 주입 전 구간 |
 
-**경계 케이스**: `app.retrieval.doc_count`가 변경 직후에도 5로 남아 있으면 주입이 적용되지 않은 것 → 회차를 `ABORTED` 처리.
+**경계 케이스**: `app.retrieval.doc_count`가 변경 직후에도 4로 남아 있으면 주입이 적용되지 않은 것 → 회차를 `ABORTED` 처리.
 
 #### [모델 파트] 기대 신호 ✅
 
@@ -53,11 +53,11 @@ difficulty: MEDIUM
 label: 1
 injected: true
 
-baseline:
-  prompt: qa-v1.2
-  model: claude-small-gen
-  top_k: 5
-  chunk_size: 512
+baseline:                     # 배포 설정과 같은 값 (configs/retrieval/rag-retrieval-v1.yaml)
+  prompt: rag-qa-v1
+  model: rag-gen-v1
+  top_k: 4
+  chunk_size: 200
 
 traffic:
   question_set: msmarco_eval_v1
@@ -68,13 +68,17 @@ seed: 44
 
 events:
   - at_minute: 18
-    change: { notify_cooldown_min: 45 }
+    change: { prompt: rag-qa-v1-noop }    # 끝 빈 줄만 다른 프롬프트 사본
     is_decoy: true
-    note: "디코이(D-NOTIFY). 알림 빈도만 변경"
+    note: "디코이(D-NOOP). 정답 12분 전"
   - at_minute: 30
     change: { top_k: 2 }
     is_decoy: false
-    note: "정답. 근거 문서 수를 5에서 2로 축소"
+    note: "정답. 근거 문서 수를 4에서 2로 축소"
+  - at_minute: 31
+    change: { model: rag-gen-v1-noop }    # 주석만 다른 모델 설정 사본
+    is_decoy: true
+    note: "디코이(D-NOOP). 정답 1분 뒤·감지 전"
 
 expected:
   detectable_by: [ks_test]
@@ -89,8 +93,9 @@ metadata:
 
 #### [서비스 파트] 디코이 구성 ✅
 
-- 디코이 수: 1건 (`D-NOTIFY`)
-- 배치: 정답 주입 12분 전
+- 디코이 수: 2건 (`D-NOOP`)
+- 배치: 정답 주입 12분 전(프롬프트 사본), 정답 주입 1분 뒤(모델 사본)
+- 알림 쿨다운 디코이(`D-NOTIFY`)는 kind=`notification`이라 원인 후보에서 빠져 쓰지 않는다(policies.md 3.3).
 
 #### [서비스 파트] 실행 주의 ✅
 
