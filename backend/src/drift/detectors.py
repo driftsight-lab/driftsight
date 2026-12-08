@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from src.drift.embedding_distance import EmbeddingDistanceDetector
 from src.drift.fixed_threshold import FixedThresholdDetector
-from src.drift.ks_test import DEFAULT_ALPHA, KsTestDetector
+from src.drift.ks_test import KsTestDetector
 from src.drift.settings import DriftSettings, Pair
 from src.interfaces.protocols import DriftDetector
 
@@ -44,8 +44,9 @@ def fixed_threshold(metric: str, settings: DriftSettings) -> DetectorBinding:
 
 
 def ks_test(metric: str, settings: DriftSettings) -> DetectorBinding:
-    """KS 검정 판정기(`AI-MDL`). `alpha` 초기값은 과제 C 실험에서 조정한다."""
-    return DetectorBinding(KsTestDetector(metric), {"alpha": DEFAULT_ALPHA})
+    """KS 검정 판정기(`AI-MDL`). 유의수준은 `DRIFT_KS_ALPHA`이고 설정 스냅샷으로 남는다."""
+    alpha = settings.drift_ks_alpha
+    return DetectorBinding(KsTestDetector(metric, alpha), {"alpha": alpha})
 
 
 def embedding_distance(metric: str, settings: DriftSettings) -> DetectorBinding:

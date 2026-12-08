@@ -105,6 +105,18 @@ def test_embedding_distance_requires_threshold() -> None:
     )
 
 
+def test_ks_alpha_default_and_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert settings().drift_ks_alpha == 0.01
+    monkeypatch.setenv("DRIFT_KS_ALPHA", "0.05")
+    assert settings().drift_ks_alpha == 0.05
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0, -0.1, 1.5, float("nan")])
+def test_ks_alpha_range(alpha: float) -> None:
+    with pytest.raises(ValidationError):
+        settings(drift_ks_alpha=alpha)
+
+
 def test_embedding_threshold_range() -> None:
     with pytest.raises(ValidationError):
         settings(drift_embedding_threshold=2.5)

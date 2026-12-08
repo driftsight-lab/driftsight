@@ -3,7 +3,7 @@
 - 대상: `quality_score`만. baseline 창들의 `scores`를 합친 표본 1개와 현재 창 `scores`를 비교한다.
 - 단측 2표본 KS 검정: 현재 창 점수가 baseline보다 낮아진 쪽(품질 하락)만 본다. `p < alpha`이면 저하.
 - `drift_score`는 단측 KS 통계량 D⁺ = max(F_현재 − F_baseline)이다(erd.md quality_windows). 0~1.
-- `alpha` 초기값 0.01은 과제 C 실험에서 조정한다.
+- `alpha` 기본값 0.01. 서비스에서는 `DRIFT_KS_ALPHA`(`DriftSettings.drift_ks_alpha`)로 바꾼다.
 
 판정기는 DB를 조회하지 않는 순수 함수다. baseline 구성은 Drift Monitor가 한다.
 """
