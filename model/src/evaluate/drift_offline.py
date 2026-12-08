@@ -17,8 +17,10 @@
 5. 저하 확인: 주입 전 30분 vs 주입 후 60분 환각 비율, 단측 두 비율 차이 검정(α=0.05) + 2%p 이상.
    2단계 전수 채점이 아니면 최종 라벨로 대신 계산하고 한계로 표시한다.
 6. 지표: 탐지율, 탐지 지연(첫 드리프트 판정 창의 끝 − 정답 `applied_at`, 분), 오탐 횟수와
-   정상 1시간당 환산, 저하 시작 추정 오차(첫 드리프트 판정 창의 시작 − `applied_at`),
-   `judge()` 1회 시간(로컬 참고값).
+   정상 1시간당 환산(분모는 판정 보류 창을 뺀 정상 창 시간), 저하 시작 추정 오차(첫 드리프트
+   판정 창의 시작 − `applied_at`), `judge()` 1회 시간(로컬 참고값). 회차별로 주입 후 첫 판정
+   창의 baseline이 주입 전 창만으로 찼는지(`baseline_ready`)를 표시한다.
+7. 자원: 전체 실행 시간(`perf_counter`)과 최대 메모리(`tracemalloc`, 파이썬 할당만)를 기록한다.
 
 결과: `{results_root}/{YYYYMMDD}-drift-offline-{실험명}-s{첫시드}-{끝시드}/`에
 `metrics.json`·`config.yaml`·`env.txt`, 창별 예측은 `{predictions_root}/{같은 이름}/predictions.jsonl`.
@@ -36,6 +38,7 @@ import platform
 import subprocess
 import sys
 import time
+import tracemalloc
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -68,8 +71,15 @@ DEFINITIONS = {
     "start_error_min": "첫 드리프트 판정 창의 시작 시각 − 정답 applied_at (분)",
     "false_positives": "정상 구간(평가용 대조 창 + 시나리오 회차의 창 끝 <= applied_at 창)에서 "
     "드리프트로 판정된 창 수",
-    "fp_per_hour": "오탐 횟수 / 정상 구간 창 길이 합(시간)",
+    "fp_per_hour": "오탐 횟수 / 정상 구간 중 판정이 내려진(보류가 아닌) 창 길이 합(시간). "
+    "보류 창은 분모에서 빼고 normal_windows_deferred로 따로 보고한다(policies.md > 9.2)",
+    "baseline_ready": "per_run: 주입 후 첫 판정 창(창 끝 > applied_at, 보류 아님)의 baseline이 "
+    "창 끝 <= applied_at인 정상 창만으로 min_baseline(baseline_windows)을 채웠는지. "
+    "baseline_pre_injection_windows는 그 baseline 중 주입 전 창 수. 판정된 주입 후 창이 없으면 "
+    "주입 후 첫 창 기준",
     "judge_ms": "judge() 1회 벽시계 시간(ms, 판정이 내려진 호출만). 로컬 참고값",
+    "resources": "elapsed_sec = 덤프 읽기부터 지표 계산까지 time.perf_counter 벽시계 시간(초), "
+    "peak_traced_mib = 같은 구간 tracemalloc 최대 추적 메모리(MiB)",
 }
 
 
@@ -311,6 +321,7 @@ class Method:
 class Judged:
     verdict: DriftVerdict
     elapsed_ms: float | None  # 판정이 내려진 호출만
+    baseline_idx: tuple[int, ...] = ()  # 이 창 판정에 넘긴 baseline 창 번호
 
 
 def judge_series(
@@ -322,7 +333,8 @@ def judge_series(
     out: list[Judged] = []
     for i, win in enumerate(windows):
         current = win.stats()
-        baseline = [windows[j].stats() for j in eligible[-baseline_n:]]
+        baseline_idx = tuple(eligible[-baseline_n:])
+        baseline = [windows[j].stats() for j in baseline_idx]
         started = time.perf_counter()
         try:
             verdict = detector.judge(current, baseline, config)
@@ -331,7 +343,7 @@ def judge_series(
         elapsed = (time.perf_counter() - started) * 1000
         if verdict["deferred"] or verdict["drift_score"] is None:
             verdict = {**verdict, "is_drift": False, "drift_score": None, "deferred": True}
-        out.append(Judged(verdict, None if verdict["deferred"] else elapsed))
+        out.append(Judged(verdict, None if verdict["deferred"] else elapsed, baseline_idx))
 
         if verdict["is_drift"]:
             in_incident, normal_streak = True, 0
@@ -343,6 +355,22 @@ def judge_series(
         elif current["sample_count"] >= MIN_SAMPLES:
             eligible.append(i)
     return out
+
+
+def baseline_readiness(
+    windows: Sequence[Win], judged: Sequence[Judged], injected_at: datetime, baseline_n: int
+) -> dict[str, Any]:
+    """주입 후 첫 판정 창의 baseline이 주입 전 정상 창만으로 baseline_n개를 채웠는지.
+
+    준비 트래픽이 모자라면 주입 후 창이 baseline에 섞인다. 판정된 주입 후 창이 없으면 주입 후
+    첫 창의 baseline을 본다. 주입 후 창이 아예 없으면 준비되지 않은 것으로 둔다.
+    """
+    post = [i for i, w in enumerate(windows) if w.end > injected_at]
+    first = next((i for i in post if not judged[i].verdict["deferred"]), post[0] if post else None)
+    pre = 0
+    if first is not None:
+        pre = sum(windows[j].end <= injected_at for j in judged[first].baseline_idx)
+    return {"baseline_ready": pre >= baseline_n, "baseline_pre_injection_windows": pre}
 
 
 # ---------- 보정 ----------
@@ -580,7 +608,7 @@ def evaluate(
         for sp in specs:
             for kind, level in sensitivities(m, cfg):
                 fp = judged_normal = normal_windows = deferred_normal = 0
-                normal_hours = 0.0
+                normal_hours = judged_hours = 0.0
                 per_run: list[dict[str, Any]] = []
                 thr_values: list[float] = []
                 not_evaluable: list[str] = []
@@ -608,6 +636,7 @@ def evaluate(
                             deferred_normal += 1
                         else:
                             judged_normal += 1
+                            judged_hours += wins[i].hours
                             fp += v["is_drift"]
                     first = None
                     if r.injected_at is not None:
@@ -631,6 +660,9 @@ def evaluate(
                                 "start_error_min": None
                                 if first is None
                                 else _minutes(wins[first].start - r.injected_at),
+                                **baseline_readiness(
+                                    wins, judged, r.injected_at, sp.baseline_windows
+                                ),
                             }
                         )
                     for i, (w, j) in enumerate(zip(wins, judged, strict=True)):
@@ -666,6 +698,7 @@ def evaluate(
                         deferred_normal,
                         normal_windows,
                         normal_hours,
+                        judged_hours,
                         thr_values,
                         not_evaluable,
                     )
@@ -750,6 +783,7 @@ def _result(
     deferred_normal: int,
     normal_windows: int,
     normal_hours: float,
+    judged_hours: float,
     thr_values: list[float],
     not_evaluable: list[str],
 ) -> dict[str, Any]:
@@ -786,9 +820,12 @@ def _result(
         "normal_windows_judged": judged_normal,
         "normal_windows_deferred": deferred_normal,
         "normal_hours": round(normal_hours, 3),
-        "fp_per_hour": round(fp / normal_hours, 4) if normal_hours else None,
+        "normal_hours_judged": round(judged_hours, 3),
+        "fp_per_hour": round(fp / judged_hours, 4) if judged_hours else None,
         "not_evaluable_runs": not_evaluable,
+        "baseline_not_ready_runs": [r["run_id"] for r in per_run if not r["baseline_ready"]],
         "by_scenario": by_scenario,
+        "per_run": per_run,
     }
 
 
@@ -850,6 +887,22 @@ def env_text(command: str) -> str:
     )
 
 
+RESOURCE_LIMITATION = (
+    "자원 기록: peak_traced_mib는 tracemalloc 기준이라 파이썬 메모리 할당만 잰다. mmap으로 읽은 "
+    "embeddings.npy와 네이티브 라이브러리 내부 할당은 빠지므로 프로세스 최대 메모리(RSS)보다 "
+    "작을 수 있다. elapsed_sec는 tracemalloc 추적이 켜진 상태의 시간이라 추적 부담이 들어 있다"
+)
+
+
+def resource_usage(started: float) -> dict[str, float]:
+    """`started`(perf_counter) 이후 벽시계 시간과 tracemalloc 최대 추적 메모리."""
+    _, peak = tracemalloc.get_traced_memory()
+    return {
+        "elapsed_sec": round(time.perf_counter() - started, 3),
+        "peak_traced_mib": round(peak / 2**20, 1),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
@@ -858,11 +911,16 @@ def main() -> None:
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     dump = args.dump or Path(cfg["dump_dir"])
 
+    tracemalloc.start()
+    started = time.perf_counter()
     run_rows, event_rows, samples, model = load_dump(dump, cfg.get("embedding_model"))
     runs, excluded = prepare_runs(run_rows, event_rows, cfg["control_scenario"])
     if not runs:
         raise SystemExit(f"{dump}: 지표를 계산할 회차가 없음 (제외 {len(excluded)}건)")
     metrics, predictions = evaluate(runs, samples, cfg)
+    metrics["resources"] = resource_usage(started)
+    tracemalloc.stop()
+    metrics["limitations"].append(RESOURCE_LIMITATION)
     metrics["data"]["excluded_runs"] = excluded
     metrics["data"]["embedding_model"] = model
     manifest = dump / "manifest.json"

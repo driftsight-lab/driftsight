@@ -2,6 +2,8 @@
 
 import math
 import random
+import time
+import tracemalloc
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -351,9 +353,60 @@ def test_false_positives_counted_on_normal_windows_only(
     # 평가 대조 1회(150분 = 30창) + 시나리오 2회의 주입 전(준비 60분 + 30분 = 18창씩)
     assert r["normal_windows"] == 30 + 18 + 18
     assert r["normal_hours"] == pytest.approx(66 * 5 / 60)
-    assert r["fp_per_hour"] == pytest.approx(r["false_positives"] / r["normal_hours"], abs=1e-4)
+    # baseline 12개가 찰 때까지 보류된 창은 분모에서 빠지고 보류 수로 따로 보고된다
+    assert r["normal_windows_deferred"] > 0
+    assert r["normal_windows_judged"] + r["normal_windows_deferred"] == r["normal_windows"]
+    assert r["normal_hours_judged"] == pytest.approx(r["normal_windows_judged"] * 5 / 60)
+    assert r["normal_hours_judged"] < r["normal_hours"]
+    assert r["fp_per_hour"] == pytest.approx(
+        r["false_positives"] / r["normal_hours_judged"], abs=1e-4
+    )
     segments = {p["segment"] for p in predictions if p["window"] == "time_5m"}
     assert segments == {"pre", "post", "control_eval"}
+
+
+def test_per_run_marks_baseline_ready_with_warmup(
+    two_controls: tuple[dict[str, Any], list[dict[str, Any]]],
+) -> None:
+    metrics, _ = two_controls
+    for window, n in [("time_5m", 12), ("time_15m", 4)]:
+        r = result(metrics, "ks_test:quality_score", window, 0.01)
+        # 준비 60분 + 주입 전 30분이면 주입 전 정상 창만으로 baseline이 찬다
+        assert all(p["baseline_ready"] for p in r["per_run"]), window
+        assert {p["baseline_pre_injection_windows"] for p in r["per_run"]} == {n}
+        assert r["baseline_not_ready_runs"] == []
+
+
+def test_per_run_marks_baseline_not_ready_without_warmup(cfg: dict[str, Any]) -> None:
+    runs, samples = build([("SCN-001", 42, {"warmup_min": 0}), ("SCN-001", 43, {})])
+    metrics, _ = off.evaluate(runs, samples, cfg)
+    r = result(metrics, "ks_test:quality_score", "time_5m", 0.01)
+    by_run = {p["run_id"]: p for p in r["per_run"]}
+    # 준비 트래픽이 없으면 주입 전 창 6개뿐 → 주입 후 창이 baseline에 섞인다
+    assert by_run["run-0"]["baseline_ready"] is False
+    assert by_run["run-0"]["baseline_pre_injection_windows"] == 6
+    assert by_run["run-1"]["baseline_ready"] is True
+    assert r["baseline_not_ready_runs"] == ["run-0"]
+
+
+def test_baseline_readiness_without_post_injection_window() -> None:
+    wins = [Win(T0, T0 + timedelta(minutes=5), [_s(T0)] * 30)]
+    judged = off.judge_series(wins, ScriptedDetector(drift_at=set()), {}, baseline_n=12)
+    ready = off.baseline_readiness(wins, judged, T0 + timedelta(hours=1), 12)
+    assert ready == {"baseline_ready": False, "baseline_pre_injection_windows": 0}
+
+
+def test_resource_usage_reports_time_and_peak_memory() -> None:
+    tracemalloc.start()
+    try:
+        started = time.perf_counter()
+        block = [0.0] * 200_000  # 약 1.5MiB
+        usage = off.resource_usage(started)
+        del block
+    finally:
+        tracemalloc.stop()
+    assert usage["elapsed_sec"] >= 0
+    assert usage["peak_traced_mib"] >= 1.0
 
 
 def test_metrics_carry_definitions_and_limitations(
