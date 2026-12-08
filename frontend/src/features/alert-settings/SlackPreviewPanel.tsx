@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { EmptyState } from '@/components/Panel';
 import { ApiError } from '@/lib/api';
+import { useSessionRedirect } from '@/lib/useSessionRedirect';
 
 import { previewMessage } from './data';
 import type { SlackPreview } from './types';
@@ -13,6 +14,7 @@ export function SlackPreviewPanel() {
   const [preview, setPreview] = useState<SlackPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const redirectIfSessionError = useSessionRedirect();
 
   async function load() {
     setBusy(true);
@@ -20,6 +22,7 @@ export function SlackPreviewPanel() {
     try {
       setPreview(await previewMessage());
     } catch (err: unknown) {
+      if (redirectIfSessionError(err)) return;
       setError(err instanceof ApiError ? err.message : '미리보기를 만들지 못했습니다.');
     } finally {
       setBusy(false);

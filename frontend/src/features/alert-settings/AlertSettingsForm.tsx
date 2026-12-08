@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { ApiError } from '@/lib/api';
 import { dateTime } from '@/lib/format';
+import { useSessionRedirect } from '@/lib/useSessionRedirect';
 
 import { saveSettings } from './data';
 import {
@@ -45,6 +46,7 @@ export function AlertSettingsForm({
   const [cooldown, setCooldown] = useState(settings.cooldownMinutes.toString());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const redirectIfSessionError = useSessionRedirect();
 
   async function submit() {
     const input: NotificationSettingsInput = {
@@ -66,6 +68,7 @@ export function AlertSettingsForm({
       onSaved(saved);
       setMessage({ ok: true, text: '저장했습니다.' });
     } catch (err: unknown) {
+      if (redirectIfSessionError(err)) return;
       setMessage({
         ok: false,
         text: err instanceof ApiError ? err.message : '저장하지 못했습니다.',

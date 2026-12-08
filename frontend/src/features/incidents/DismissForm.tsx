@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { ApiError } from '@/lib/api';
+import { useSessionRedirect } from '@/lib/useSessionRedirect';
 
 import { dismissIncident } from './data';
 
@@ -12,6 +13,7 @@ export function DismissForm({ incidentId, onDone }: { incidentId: string; onDone
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const redirectIfSessionError = useSessionRedirect();
 
   async function submit() {
     setBusy(true);
@@ -21,6 +23,7 @@ export function DismissForm({ incidentId, onDone }: { incidentId: string; onDone
       setOpen(false);
       onDone();
     } catch (err: unknown) {
+      if (redirectIfSessionError(err)) return;
       setError(err instanceof ApiError ? err.message : '처리하지 못했습니다.');
       if (err instanceof ApiError && err.status === 409) onDone();
     } finally {
