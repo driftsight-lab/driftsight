@@ -3,7 +3,8 @@
 - 파일 위치는 `configs/scenarios/SCN-{3자리}-{kebab}.yaml` (api.md > 9.2)
 - 시나리오 해시 = 파일 내용 해시(LF 정규화 SHA-256). `injection_runs.scenario_hash`에 남겨
   같은 파일로 재실행했는지 사후 검증한다(9.3 재현성 확인)
-- 런타임 교체 키는 `prompt`·`model`·`top_k`. `chunk_size`는 재색인이 필요해 교체하지 않는다
+- 런타임 교체 키는 `prompt`·`model`·`top_k`·`index_drop_ratio`. `chunk_size`는 재색인이 필요해
+  교체하지 않는다. `index_drop_ratio`는 baseline에서 생략할 수 있다(생략 = 0)
 - 검증 위반은 `ScenarioError`(사유 목록). 콘솔은 400 `INVALID_REQUEST`로 돌려준다
 """
 
@@ -19,7 +20,8 @@ from src.shared.versioning import content_hash
 SCENARIO_ID = re.compile(r"^SCN-\d{3}$")
 SCENARIO_FILE = re.compile(r"^(SCN-\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.ya?ml$")
 BASELINE_KEYS = ("prompt", "model", "top_k", "chunk_size")
-CHANGEABLE_KEYS = frozenset({"prompt", "model", "top_k"})
+OPTIONAL_BASELINE_KEYS = ("index_drop_ratio",)  # SCN-005 — 생략하면 0(제외 없음)
+CHANGEABLE_KEYS = frozenset({"prompt", "model", "top_k", "index_drop_ratio"})
 MIN_NORMAL_MINUTES = 15  # 주입 전 정상 구간 최소 길이 — 짧으면 경고만 (4.2)
 
 
@@ -104,6 +106,10 @@ def _check_value(key: str, value: Any, catalog: ConfigCatalog, where: str) -> li
         return [f"{where}.model '{value}' not found in configs/models/"]
     if key in ("top_k", "chunk_size") and (_int(value) is None or value < 1):
         return [f"{where}.{key} must be a positive integer"]
+    if key == "index_drop_ratio" and (
+        not isinstance(value, int | float) or isinstance(value, bool) or not 0 <= value < 1
+    ):
+        return [f"{where}.index_drop_ratio must be within [0, 1)"]
     return []
 
 
@@ -133,8 +139,14 @@ def parse_scenario(path: Path, catalog: ConfigCatalog) -> Scenario:
         reasons.append("seed must be an integer")
 
     baseline = data.get("baseline")
-    if not isinstance(baseline, dict) or set(baseline) != set(BASELINE_KEYS):
-        reasons.append(f"baseline must have exactly {list(BASELINE_KEYS)}")
+    if (
+        not isinstance(baseline, dict)
+        or not set(BASELINE_KEYS) <= set(baseline)
+        or not set(baseline) <= {*BASELINE_KEYS, *OPTIONAL_BASELINE_KEYS}
+    ):
+        reasons.append(
+            f"baseline must have {list(BASELINE_KEYS)} (optional {list(OPTIONAL_BASELINE_KEYS)})"
+        )
         baseline = {}
     for key, value in baseline.items():
         reasons += _check_value(key, value, catalog, "baseline")
