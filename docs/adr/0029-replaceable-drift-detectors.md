@@ -6,7 +6,7 @@
 | **날짜** | 2026-10-24 |
 | **작성자** | `AI-MDL` |
 | **검토자** | `AI-SVC` |
-| **갱신** | 2026-12-08 — KS 검정 판정기 클래스명을 `KsTestDetector`로 표기 정정(`interfaces.md` > 5.4). 결정 내용은 변경 없음 |
+| **갱신** | 2026-12-08 — 판정기 클래스명을 `FixedThresholdDetector`·`KsTestDetector`로 표기 정정(`interfaces.md` > 5.4). 결정 내용은 변경 없음 |
 
 ---
 
@@ -41,7 +41,7 @@
 
 | 구현체 | 대상 | 판정 규칙 (초기안) |
 | --- | --- | --- |
-| `ThresholdDetector` | 창별 평균 점수·환각 비율 | 기준 창 평균 대비 변화량이 임계값 초과 |
+| `FixedThresholdDetector` | 창별 평균 점수·환각 비율 | 기준 창 평균 대비 변화량이 임계값 초과 |
 | `KsTestDetector` | 창별 점수 분포 | 기준 창 vs 현재 창 2표본 KS 검정, p < α |
 | `EmbeddingDistanceDetector` | 응답 임베딩 | 현재 창 중심점과 기준 중심점의 코사인 거리 > 임계값 |
 
