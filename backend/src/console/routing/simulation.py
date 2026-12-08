@@ -57,6 +57,8 @@ def simulate(
         grid = [simulate_cell(rows, t, r, mean_cost) for t in thresholds for r in sample_rates]
     return {
         "grid": grid,
+        # 계산식의 N — 화면이 반올림된 stage2Count·savingRate에서 역산하지 않게 그대로 준다
+        "traceCount": len(rows),
         "baseline": {
             "fullJudgeCostUsd": None if mean_cost is None else round(len(rows) * mean_cost, 6)
         },
