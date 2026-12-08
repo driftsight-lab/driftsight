@@ -47,7 +47,9 @@ export function ConfusionMatrix({ data }: { data: Matrix }) {
           })}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-slate-500">파란 칸은 사람과 같은 판정, 붉은 칸은 다른 판정입니다.</p>
+      <p className="mt-2 text-xs text-slate-500">
+        파란 칸은 사람과 같은 판정, 붉은 칸은 다른 판정입니다.
+      </p>
     </section>
   );
 }

@@ -56,9 +56,7 @@ function ResultBody({ data }: { data: JudgeReliability }) {
           title="길이 편향"
           value={percent(longerWinRate)}
           note="더 긴 답변이 이긴 비율 (50%면 편향 없음)"
-          tone={
-            longerWinRate !== null && Math.abs(longerWinRate - 0.5) > 0.1 ? 'warn' : 'neutral'
-          }
+          tone={longerWinRate !== null && Math.abs(longerWinRate - 0.5) > 0.1 ? 'warn' : 'neutral'}
         />
       </div>
 
