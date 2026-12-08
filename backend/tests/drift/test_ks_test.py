@@ -150,6 +150,19 @@ def test_registered_with_default_alpha() -> None:
     assert ks.config == {"alpha": DEFAULT_ALPHA} == {"alpha": 0.01}
 
 
+def test_registered_with_alpha_from_settings() -> None:
+    settings = DriftSettings(
+        database_url="postgresql+asyncpg://u:p@h/db",
+        drift_detectors="fixed_threshold:quality_score,ks_test:quality_score",
+        drift_ks_alpha=0.05,
+    )  # type: ignore[arg-type]
+    ks = build_bindings(settings)[1]
+    assert ks.config == {"alpha": 0.05}
+    # 같은 창이라도 설정한 α로 판정한다 — 기록된 설정과 실제 판정 기준이 같아야 한다
+    current = win(spread(0.85, 150))
+    assert ks.detector.judge(current, BASE) == KsTestDetector(alpha=0.05).judge(current, BASE)
+
+
 def test_registry_rejects_unsupported_metric() -> None:
     settings = DriftSettings(
         database_url="postgresql+asyncpg://u:p@h/db",

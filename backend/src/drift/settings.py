@@ -8,6 +8,7 @@ from typing import Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
+from src.drift.ks_test import DEFAULT_ALPHA
 from src.shared.config import BaseAppSettings
 from src.shared.models.enums import DetectorName, QualityMetric
 from src.worker.embedder import model_label
@@ -39,6 +40,8 @@ class DriftSettings(BaseAppSettings):
     drift_settle_seconds: int = Field(default=30, ge=0)
     # fixed_threshold 판정기의 악화 폭 임계값 (baseline 대비 품질 점수 하락·환각 비율 상승)
     drift_threshold_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+    # ks_test 판정기의 유의수준 α — 단측 KS 검정 p < α이면 저하. 초기값은 과제 C 실험에서 조정한다
+    drift_ks_alpha: float = Field(default=DEFAULT_ALPHA, gt=0.0, lt=1.0)
     # embedding_distance 판정기의 코사인 거리 임계값(0~2). 기본값 없음 — 정상 구간 분위수
     # 보정 결과로 정한다(ADR-029). 이 판정기를 DRIFT_DETECTORS에 넣으면 필수다
     drift_embedding_threshold: float | None = Field(default=None, ge=0.0, le=2.0)
