@@ -4,6 +4,8 @@
 - 표본 30건 미만·baseline 창 12개 미만이면 판정기 결과와 관계없이 보류로 기록한다.
 - 판정기 예외(`DriftInputError`·`DriftConfigError`)는 그 쌍만 건너뛴다. 임베딩이 없으면
   임베딩 거리 판정만 빠지고 점수 기반 판정은 계속된다(policies.md > 6.2).
+- `embedding_distance` 지표를 판정하면 창 집계·baseline 재조회 때 `embedding_model`과 같은
+  `model_name`의 응답 임베딩을 함께 읽는다(erd.md > embeddings 비고).
 - 같은 트랜잭션에서 `on_recorded` 훅(인시던트 생성·종료)을 부른다.
 - 커밋 뒤에 `after_commit` 훅(알림 발송·에이전트 조사)을 부른다. 이 훅의 실패는 기록하고
   삼킨다. 창 기록과 인시던트는 이미 커밋되어 있다(policies.md > 3.6 발송 실패).
@@ -103,10 +105,16 @@ class DriftMonitor:
         metrics: DriftMetrics | None = None,
         on_recorded: RecordedHook | None = None,
         after_commit: AfterCommitHook | None = None,
+        embedding_model: str | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         if not bindings:
             raise ValueError("at least one detector binding is required")
+        needs_embeddings = any(b.metric == QualityMetric.EMBEDDING_DISTANCE for b in bindings)
+        if needs_embeddings and not embedding_model:
+            raise ValueError("embedding_distance needs the embedding model name")
+        # 임베딩 판정기가 없으면 벡터를 읽지 않는다(창마다 수백 건 × 384차원)
+        self._embedding_model = embedding_model if needs_embeddings else None
         self._sessionmaker = sessionmaker
         self._bindings = list(bindings)
         self._window_sec = window_sec
@@ -137,7 +145,13 @@ class DriftMonitor:
         """창 1개를 판정기마다 기록한다. 이미 기록된 쌍은 건너뛴다."""
         recorded: list[RecordedWindow] = []
         async with self._sessionmaker() as session, session.begin():
-            current = window_stats(window, await repo.samples(session, window.start, window.end))
+            current = window_stats(
+                window,
+                await repo.samples(
+                    session, window.start, window.end, embedding_model=self._embedding_model
+                ),
+                with_embeddings=self._embedding_model is not None,
+            )
             computed_at = self._now()
             for binding in self._bindings:
                 verdict = await self._judge(session, binding, window, current)
@@ -194,10 +208,16 @@ class DriftMonitor:
         if len(spans) < BASELINE_WINDOWS:
             return {**DEFERRED, "detail": f"baseline {len(spans)} < {BASELINE_WINDOWS}"}
         baseline_windows = [Window(start, end) for start, end in spans]
+        # baseline 벡터는 임베딩 판정기에만 필요하다 — 점수 판정기의 baseline은 점수만 읽는다
+        wants_vectors = binding.metric == QualityMetric.EMBEDDING_DISTANCE
+        model = self._embedding_model if wants_vectors else None
         baseline_samples = await repo.samples(
-            session, min(w.start for w in baseline_windows), max(w.end for w in baseline_windows)
+            session,
+            min(w.start for w in baseline_windows),
+            max(w.end for w in baseline_windows),
+            embedding_model=model,
         )
-        baseline = split_by_window(baseline_windows, baseline_samples)
+        baseline = split_by_window(baseline_windows, baseline_samples, with_embeddings=bool(model))
         try:
             verdict = binding.detector.judge(current, baseline, binding.config)
         except (DriftInputError, DriftConfigError):

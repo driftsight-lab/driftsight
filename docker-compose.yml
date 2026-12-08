@@ -150,6 +150,10 @@ services:
       DRIFT_SETTLE_SECONDS: ${DRIFT_SETTLE_SECONDS:-30}
       DRIFT_DETECTORS: ${DRIFT_DETECTORS:-fixed_threshold:quality_score,fixed_threshold:hallucination_rate}
       DRIFT_INCIDENT_DETECTOR: ${DRIFT_INCIDENT_DETECTOR:-fixed_threshold:quality_score}
+      # 임베딩 거리 판정기 — 임계값은 기본값 없음. 워커와 같은 임베딩 모델 이름끼리만 비교한다
+      DRIFT_EMBEDDING_THRESHOLD: ${DRIFT_EMBEDDING_THRESHOLD:-}
+      EMBEDDING_REPO: ${EMBEDDING_REPO:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_REVISION: ${EMBEDDING_REVISION:-}
       # 비어 있으면 알림 없이 동작한다 (정책 3.6)
       SLACK_WEBHOOK_URL_QUALITY: ${SLACK_WEBHOOK_URL_QUALITY:-}
       CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}

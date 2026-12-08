@@ -7,6 +7,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from src.drift.embedding_distance import EmbeddingDistanceDetector
 from src.drift.fixed_threshold import FixedThresholdDetector
 from src.drift.ks_test import DEFAULT_ALPHA, KsTestDetector
 from src.drift.settings import DriftSettings, Pair
@@ -47,7 +48,23 @@ def ks_test(metric: str, settings: DriftSettings) -> DetectorBinding:
     return DetectorBinding(KsTestDetector(metric), {"alpha": DEFAULT_ALPHA})
 
 
-REGISTRY: dict[str, Factory] = {"fixed_threshold": fixed_threshold, "ks_test": ks_test}
+def embedding_distance(metric: str, settings: DriftSettings) -> DetectorBinding:
+    """임베딩 거리 판정기(`AI-MDL`). 임계값은 기본값 없이 `DRIFT_EMBEDDING_THRESHOLD`로만 받는다.
+
+    Monitor가 창 집계에 같은 `model_name`의 응답 임베딩을 실어 준다(`DriftMonitor` 참고).
+    """
+    if settings.drift_embedding_threshold is None:  # 설정 검증이 먼저 막지만 직접 호출을 대비
+        raise ValueError("DRIFT_EMBEDDING_THRESHOLD is required for embedding_distance")
+    return DetectorBinding(
+        EmbeddingDistanceDetector(), {"threshold": settings.drift_embedding_threshold}
+    )
+
+
+REGISTRY: dict[str, Factory] = {
+    "fixed_threshold": fixed_threshold,
+    "ks_test": ks_test,
+    "embedding_distance": embedding_distance,
+}
 
 
 def build_bindings(

@@ -10,6 +10,7 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 
 from src.shared.config import BaseAppSettings
 from src.shared.models.enums import DetectorName, QualityMetric
+from src.worker.embedder import model_label
 
 Pair = tuple[str, str]  # (detector_name, metric)
 
@@ -38,6 +39,12 @@ class DriftSettings(BaseAppSettings):
     drift_settle_seconds: int = Field(default=30, ge=0)
     # fixed_threshold 판정기의 악화 폭 임계값 (baseline 대비 품질 점수 하락·환각 비율 상승)
     drift_threshold_ratio: float = Field(default=0.3, ge=0.0, le=1.0)
+    # embedding_distance 판정기의 코사인 거리 임계값(0~2). 기본값 없음 — 정상 구간 분위수
+    # 보정 결과로 정한다(ADR-029). 이 판정기를 DRIFT_DETECTORS에 넣으면 필수다
+    drift_embedding_threshold: float | None = Field(default=None, ge=0.0, le=2.0)
+    # 워커와 같은 임베딩 모델 — 같은 model_name끼리만 비교한다(erd.md > embeddings 비고)
+    embedding_repo: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_revision: str | None = None
     # 품질 알림 (policies.md > 3.6). 비어 있으면 알림 없이 동작한다
     slack_webhook_url_quality: SecretStr | None = None
     # 원인 분석 에이전트 서비스 주소 (api.md > 13). 비어 있으면 규칙 기반 결과로 닫는다
@@ -48,7 +55,12 @@ class DriftSettings(BaseAppSettings):
     otel_service_name: str = "drift"
 
     @field_validator(
-        "otel_exporter_otlp_endpoint", "slack_webhook_url_quality", "agent_url", mode="before"
+        "otel_exporter_otlp_endpoint",
+        "slack_webhook_url_quality",
+        "agent_url",
+        "drift_embedding_threshold",
+        "embedding_revision",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
@@ -57,6 +69,11 @@ class DriftSettings(BaseAppSettings):
     @property
     def detector_pairs(self) -> list[Pair]:
         return parse_pairs(self.drift_detectors)
+
+    @property
+    def embedding_model_name(self) -> str:
+        """워커가 `embeddings.model_name`에 쓰는 값과 같은 `저장소@리비전`."""
+        return model_label(self.embedding_repo, self.embedding_revision)
 
     @property
     def incident_pair(self) -> Pair:
@@ -71,6 +88,9 @@ class DriftSettings(BaseAppSettings):
         incident = parse_pairs(self.drift_incident_detector)
         if len(incident) != 1 or incident[0] not in pairs:
             raise ValueError("DRIFT_INCIDENT_DETECTOR must be one pair listed in DRIFT_DETECTORS")
+        uses_embedding = any(d == DetectorName.EMBEDDING_DISTANCE for d, _ in pairs)
+        if uses_embedding and self.drift_embedding_threshold is None:
+            raise ValueError("DRIFT_EMBEDDING_THRESHOLD is required for embedding_distance")
         if not self.drift_settle_seconds < self.drift_window_seconds:
             raise ValueError("DRIFT_SETTLE_SECONDS must be < DRIFT_WINDOW_MINUTES")
         return self
