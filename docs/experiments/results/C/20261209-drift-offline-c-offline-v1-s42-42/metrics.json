@@ -1,0 +1,2205 @@
+{
+  "task": "C",
+  "experiment": "c-offline-v1",
+  "seeds": [
+    42
+  ],
+  "definitions": {
+    "detection_rate": "저하가 확인된 시나리오 회차 중 주입 이후(창 끝 > applied_at) 한 번이라도 드리프트로 판정된 회차 비율",
+    "detection_delay_min": "첫 드리프트 판정 창의 끝 시각 − 정답 injection_events.applied_at (분). protocol.md > 과제 C 정의. erd.md > incidents의 detected_at − applied_at과 달리 정착 지연이 들어가지 않는다",
+    "start_error_min": "첫 드리프트 판정 창의 시작 시각 − 정답 applied_at (분)",
+    "false_positives": "정상 구간(평가용 대조 창 + 시나리오 회차의 창 끝 <= applied_at 창)에서 드리프트로 판정된 창 수",
+    "fp_per_hour": "오탐 횟수 / 정상 구간 중 판정이 내려진(보류가 아닌) 창 길이 합(시간). 보류 창은 분모에서 빼고 normal_windows_deferred로 따로 보고한다(policies.md > 9.2)",
+    "baseline_ready": "per_run: 주입 후 첫 판정 창(창 끝 > applied_at, 보류 아님)의 baseline이 창 끝 <= applied_at인 정상 창만으로 min_baseline(baseline_windows)을 채웠는지. baseline_pre_injection_windows는 그 baseline 중 주입 전 창 수. 판정된 주입 후 창이 없으면 주입 후 첫 창 기준",
+    "judge_ms": "judge() 1회 벽시계 시간(ms, 판정이 내려진 호출만). 로컬 참고값",
+    "resources": "elapsed_sec = 덤프 읽기부터 지표 계산까지 time.perf_counter 벽시계 시간(초), peak_traced_mib = 같은 구간 tracemalloc 최대 추적 메모리(MiB)"
+  },
+  "status": {
+    "protocol_compliant": false,
+    "flags": [
+      "underpowered",
+      "no_control",
+      "in_sample"
+    ],
+    "calibration_mode": "leave_one_run_out"
+  },
+  "data": {
+    "runs_by_scenario": {
+      "SCN-001": 1
+    },
+    "control_runs": 0,
+    "calibration_control_seeds": [],
+    "eval_control_seeds": [],
+    "samples": 4215,
+    "samples_with_embedding": 4215,
+    "excluded_runs": [],
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "dump": {
+      "exported_at": "2026-12-08T21:01:42.332246+00:00",
+      "warmup_minutes": 60,
+      "counts": {
+        "runs": 1,
+        "events": 3,
+        "traces": 4215,
+        "evaluations": 4726,
+        "version_changes": 14,
+        "quality_windows": 90,
+        "incidents": 0,
+        "agent_steps": 0,
+        "embeddings": 4215
+      },
+      "embedding_dim": 384
+    }
+  },
+  "degradation": {
+    "SCN-001": {
+      "runs": 1,
+      "pre_n": 900,
+      "post_n": 1800,
+      "label_source": "final_label",
+      "pre_rate": 0.0733,
+      "post_rate": 0.0506,
+      "increase": -0.0228,
+      "p_value": 0.9914399425493073,
+      "confirmed": false,
+      "status": "not_confirmed"
+    }
+  },
+  "calibration": {
+    "mode": "leave_one_run_out",
+    "thresholds": {
+      "fixed_threshold:quality_score": {
+        "time_5m": {
+          "0.95": {
+            "value": 0.00548259499083692,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.00548259499083692,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.00548259499083692,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "time_15m": {
+          "0.95": {
+            "value": 0.006608310276679852,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.006608310276679852,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.006608310276679852,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "count_150": {
+          "0.95": {
+            "value": 0.0,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": true
+          },
+          "0.99": {
+            "value": 0.0,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": true
+          },
+          "0.999": {
+            "value": 0.0,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": true
+          }
+        }
+      },
+      "embedding_distance:embedding_distance": {
+        "time_5m": {
+          "0.95": {
+            "value": 0.11819462645672218,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.11819462645672218,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.11819462645672218,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "time_15m": {
+          "0.95": {
+            "value": 0.09878134577597364,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.09878134577597364,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.09878134577597364,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "count_150": {
+          "0.95": {
+            "value": 0.0915762846540008,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.0915762846540008,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.0915762846540008,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          }
+        }
+      },
+      "fixed_threshold:hallucination_rate": {
+        "time_5m": {
+          "0.95": {
+            "value": 0.009789789789789796,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.009789789789789796,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.009789789789789796,
+            "n_windows": 5,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "time_15m": {
+          "0.95": {
+            "value": 0.022241436100131753,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.022241436100131753,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.022241436100131753,
+            "n_windows": 2,
+            "extrapolated": true,
+            "clamped": false
+          }
+        },
+        "count_150": {
+          "0.95": {
+            "value": 0.028333333333333335,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.99": {
+            "value": 0.028333333333333335,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          },
+          "0.999": {
+            "value": 0.028333333333333335,
+            "n_windows": 4,
+            "extrapolated": true,
+            "clamped": false
+          }
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.00548259499083692,
+        "max": 0.00548259499083692,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 54.07,
+            "median": 54.07,
+            "min": 54.07,
+            "max": 54.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 54.07000683333333,
+          "start_error_min": 49.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.00548259499083692,
+        "max": 0.00548259499083692,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 54.07,
+            "median": 54.07,
+            "min": 54.07,
+            "max": 54.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 54.07000683333333,
+          "start_error_min": 49.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.00548259499083692,
+        "max": 0.00548259499083692,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 54.07,
+            "median": 54.07,
+            "min": 54.07,
+            "max": 54.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 54.07000683333333,
+          "start_error_min": 49.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.006608310276679852,
+        "max": 0.006608310276679852,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.006608310276679852,
+        "max": 0.006608310276679852,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.006608310276679852,
+        "max": 0.006608310276679852,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.0,
+        "max": 0.0,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 44.471,
+            "median": 44.471,
+            "min": 44.471,
+            "max": 44.471
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 44.47083563333333,
+          "start_error_min": 39.504498516666665,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.0,
+        "max": 0.0,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 44.471,
+            "median": 44.471,
+            "min": 44.471,
+            "max": 44.471
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 44.47083563333333,
+          "start_error_min": 39.504498516666665,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:quality_score",
+      "detector": "fixed_threshold",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.0,
+        "max": 0.0,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 44.471,
+            "median": 44.471,
+            "min": 44.471,
+            "max": 44.471
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 44.47083563333333,
+          "start_error_min": 39.504498516666665,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "alpha": 0.05
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "alpha": 0.01
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "alpha": 0.001
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "alpha": 0.05
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "alpha": 0.01
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "alpha": 0.001
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "alpha": 0.05
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "alpha": 0.01
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "ks_test:quality_score",
+      "detector": "ks_test",
+      "metric": "quality_score",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "alpha": 0.001
+      },
+      "threshold": null,
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.11819462645672218,
+        "max": 0.11819462645672218,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.07,
+            "median": 4.07,
+            "min": 4.07,
+            "max": 4.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.070006833333333,
+          "start_error_min": -0.9299931666666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.11819462645672218,
+        "max": 0.11819462645672218,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.07,
+            "median": 4.07,
+            "min": 4.07,
+            "max": 4.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.070006833333333,
+          "start_error_min": -0.9299931666666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.11819462645672218,
+        "max": 0.11819462645672218,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.07,
+            "median": 4.07,
+            "min": 4.07,
+            "max": 4.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.070006833333333,
+          "start_error_min": -0.9299931666666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.09878134577597364,
+        "max": 0.09878134577597364,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 19.07,
+            "median": 19.07,
+            "min": 19.07,
+            "max": 19.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 19.07000683333333,
+          "start_error_min": 4.070006833333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.09878134577597364,
+        "max": 0.09878134577597364,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 19.07,
+            "median": 19.07,
+            "min": 19.07,
+            "max": 19.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 19.07000683333333,
+          "start_error_min": 4.070006833333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.09878134577597364,
+        "max": 0.09878134577597364,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 19.07,
+            "median": 19.07,
+            "min": 19.07,
+            "max": 19.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 19.07000683333333,
+          "start_error_min": 4.070006833333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.0915762846540008,
+        "max": 0.0915762846540008,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.474,
+            "median": 4.474,
+            "min": 4.474,
+            "max": 4.474
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.473619966666666,
+          "start_error_min": -0.4927693166666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.0915762846540008,
+        "max": 0.0915762846540008,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.474,
+            "median": 4.474,
+            "min": 4.474,
+            "max": 4.474
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.473619966666666,
+          "start_error_min": -0.4927693166666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "embedding_distance:embedding_distance",
+      "detector": "embedding_distance",
+      "metric": "embedding_distance",
+      "primary": true,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.0915762846540008,
+        "max": 0.0915762846540008,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 4.474,
+            "median": 4.474,
+            "min": 4.474,
+            "max": 4.474
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 4.473619966666666,
+          "start_error_min": -0.4927693166666666,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.009789789789789796,
+        "max": 0.009789789789789796,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 24.07,
+            "median": 24.07,
+            "min": 24.07,
+            "max": 24.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 24.07000683333333,
+          "start_error_min": 19.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.009789789789789796,
+        "max": 0.009789789789789796,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 24.07,
+            "median": 24.07,
+            "min": 24.07,
+            "max": 24.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 24.07000683333333,
+          "start_error_min": 19.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_5m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.009789789789789796,
+        "max": 0.009789789789789796,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 18,
+      "normal_windows_judged": 5,
+      "normal_windows_deferred": 13,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.417,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 1,
+          "detection_rate": 1.0,
+          "delay_min": {
+            "n": 1,
+            "mean": 24.07,
+            "median": 24.07,
+            "min": 24.07,
+            "max": 24.07
+          }
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": true,
+          "delay_min": 24.07000683333333,
+          "start_error_min": 19.07000683333333,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.022241436100131753,
+        "max": 0.022241436100131753,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.022241436100131753,
+        "max": 0.022241436100131753,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "time_15m",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.022241436100131753,
+        "max": 0.022241436100131753,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 6,
+      "normal_windows_judged": 2,
+      "normal_windows_deferred": 4,
+      "normal_hours": 1.5,
+      "normal_hours_judged": 0.5,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 4
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.95
+      },
+      "threshold": {
+        "min": 0.028333333333333335,
+        "max": 0.028333333333333335,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.99
+      },
+      "threshold": {
+        "min": 0.028333333333333335,
+        "max": 0.028333333333333335,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    },
+    {
+      "method": "fixed_threshold:hallucination_rate",
+      "detector": "fixed_threshold",
+      "metric": "hallucination_rate",
+      "primary": false,
+      "window": "count_150",
+      "sensitivity": {
+        "quantile": 0.999
+      },
+      "threshold": {
+        "min": 0.028333333333333335,
+        "max": 0.028333333333333335,
+        "n_runs": 1
+      },
+      "eval_runs": 0,
+      "detected_runs": 0,
+      "detection_rate": null,
+      "delay_min": null,
+      "start_error_min": null,
+      "false_positives": 0,
+      "normal_windows": 16,
+      "normal_windows_judged": 4,
+      "normal_windows_deferred": 12,
+      "normal_hours": 1.482,
+      "normal_hours_judged": 0.331,
+      "fp_per_hour": 0.0,
+      "not_evaluable_runs": [],
+      "baseline_not_ready_runs": [],
+      "by_scenario": {
+        "SCN-001": {
+          "degradation_confirmed": false,
+          "runs": 1,
+          "detected": 0,
+          "detection_rate": 0.0,
+          "delay_min": null
+        }
+      },
+      "per_run": [
+        {
+          "run_id": "6d9bf471-1e16-4460-9461-f5d4484d4a12",
+          "scenario_id": "SCN-001",
+          "seed": 42,
+          "detected": false,
+          "delay_min": null,
+          "start_error_min": null,
+          "baseline_ready": true,
+          "baseline_pre_injection_windows": 12
+        }
+      ]
+    }
+  ],
+  "judge_ms": {
+    "embedding_distance:embedding_distance|count_150": {
+      "n": 48,
+      "median": 39.748,
+      "p95": 68.848
+    },
+    "embedding_distance:embedding_distance|time_15m": {
+      "n": 21,
+      "median": 39.51,
+      "p95": 47.113
+    },
+    "embedding_distance:embedding_distance|time_5m": {
+      "n": 51,
+      "median": 35.102,
+      "p95": 58.613
+    },
+    "fixed_threshold:hallucination_rate|count_150": {
+      "n": 48,
+      "median": 0.034,
+      "p95": 0.069
+    },
+    "fixed_threshold:hallucination_rate|time_15m": {
+      "n": 21,
+      "median": 0.031,
+      "p95": 0.034
+    },
+    "fixed_threshold:hallucination_rate|time_5m": {
+      "n": 51,
+      "median": 0.057,
+      "p95": 0.082
+    },
+    "fixed_threshold:quality_score|count_150": {
+      "n": 48,
+      "median": 0.117,
+      "p95": 0.128
+    },
+    "fixed_threshold:quality_score|time_15m": {
+      "n": 21,
+      "median": 0.108,
+      "p95": 0.133
+    },
+    "fixed_threshold:quality_score|time_5m": {
+      "n": 51,
+      "median": 0.116,
+      "p95": 0.134
+    },
+    "ks_test:quality_score|count_150": {
+      "n": 48,
+      "median": 263.552,
+      "p95": 377.878
+    },
+    "ks_test:quality_score|time_15m": {
+      "n": 21,
+      "median": 1070.631,
+      "p95": 1224.48
+    },
+    "ks_test:quality_score|time_5m": {
+      "n": 51,
+      "median": 250.079,
+      "p95": 389.795
+    }
+  },
+  "limitations": [
+    "저하 확인: 2단계 전수 채점이 아니어서 최종 라벨(2단계가 있으면 2단계, 없으면 1단계)로 환각 비율을 계산했다",
+    "판정 시간은 로컬 참고값이다. 최종 보고는 Vultr vhp-4c-8gb 측정값만 쓴다",
+    "보정 창 수가 1/(1−분위수)보다 적은 조합은 최댓값을 임계값으로 썼다",
+    "자원 기록: peak_traced_mib는 tracemalloc 기준이라 파이썬 메모리 할당만 잰다. mmap으로 읽은 embeddings.npy와 네이티브 라이브러리 내부 할당은 빠지므로 프로세스 최대 메모리(RSS)보다 작을 수 있다. elapsed_sec는 tracemalloc 추적이 켜진 상태의 시간이라 추적 부담이 들어 있다"
+  ],
+  "resources": {
+    "elapsed_sec": 65.147,
+    "peak_traced_mib": 155.1
+  }
+}
