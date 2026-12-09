@@ -166,6 +166,7 @@ curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
 | 8.5-04 | http://localhost:3000 로그인 → 대시보드·트레이스 화면 접근 |
 | 8.5-05 | 대시보드 품질 시계열이 주입(시작 + 30분) 이후 하락, 변경 주석에 디코이(20분)·정답(30분) 두 건 |
 
+- 과제 C·D 오프라인 평가에 쓸 회차는 3)에서 `"mode":"experiment"`로 시작한다. 실험 지표와 덤프 스크립트(`model/src/evaluate/drift_export.py`)는 `mode='experiment'`이고 `status='COMPLETED'`인 회차만 읽는다(erd.md > injection_runs). `experiment`에서는 `"immediate": true`를 함께 보낼 수 없다(api.md > 9.2).
 - 회차가 끝나면 RAG가 배포 설정으로 되돌리고 그 변경도 이력에 남는다(actor `SCN-001:restore`).
 - RAG를 회차 도중 재시작하면 회차는 `ABORTED`로 닫힌다. 지표에서 제외하고 다시 실행한다.
 - LLM 없이 기동·1단계만 확인하려면 `WORKER_LLM_STAGE_ENABLED=false`로 워커를 띄우고 RAG 대신 수집 API로 트레이스를 넣는다(이 경우 생성·2단계 비용 없음).
