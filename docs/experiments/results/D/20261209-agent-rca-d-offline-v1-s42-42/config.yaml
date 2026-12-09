@@ -1,0 +1,16 @@
+experiment: d-offline-v1
+dump_dir: ..\models\drift-offline\dump
+results_root: ../docs/experiments/results/D
+predictions_root: ../models/agent-rca
+control_scenario: SCN-000
+top_k: 3
+baseline:
+  lookback_hours: 24
+  non_cause_kinds:
+  - notification
+warmup_minutes: 60
+degradation:
+  pre_minutes: 30
+  post_minutes: 60
+  alpha: 0.05
+  min_increase: 0.02
