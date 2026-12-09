@@ -20,7 +20,7 @@
 | MT-Bench human judgments | 채점 프롬프트 조정용 20% / 보고용 80% | `question_id` 단위. 같은 질문이 양쪽에 섞이지 않게 |
 | MS MARCO 실험 질문 집합 | 고정 질문 집합 `msmarco_eval_v1` (분할 없음) | `data.md` 참조 |
 
-test·보고용 분할은 하이퍼파라미터·프롬프트 조정에 쓰지 않는다. 위반한 결과는 log.md에 `contaminated`로 표시하고 보고에서 뺀다.
+test·보고용 분할은 하이퍼파라미터·프롬프트 조정에 쓰지 않는다. 위반한 결과는 결과 폴더 `metrics.json`의 `limitations`에 `contaminated`로 표시하고 보고에서 뺀다.
 
 ### 0.3 저장 경로
 
