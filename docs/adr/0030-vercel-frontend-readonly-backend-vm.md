@@ -33,7 +33,7 @@ ADR-014는 전체 스택을 Vultr 서버 한 대에 올리고, ADR-018은 프론
 - **프론트엔드:** Vercel에 `frontend/`만 배포한다(Root Directory `frontend`). 프로젝트 환경 변수는 `CONSOLE_API_URL` 하나다. `next.config.ts` rewrite가 `/api/*`를 서버 측에서 백엔드로 전달하므로 브라우저는 Vercel 주소 하나만 보고, 세션 쿠키가 같은 출처 안에서 오간다.
 - **조회용 백엔드:** Azure VM(Korea Central)에 저장소 `docker-compose.yml`로 `postgres`·`console`만 올리고, 로컬 DB 덤프를 복원한다. 수집·검사·드리프트·주입 서비스는 올리지 않는다. VM `.env`에는 LLM 키·주입 토큰·Slack 웹훅을 두지 않는다.
 - **고정 주소:** VM 공용 IP에 Azure DNS 이름 레이블을 붙이고, Caddy가 80·443에서 HTTPS 인증서를 받아 `console:8002`로 전달한다. Vercel `CONSOLE_API_URL`은 이 주소를 가리킨다.
-- **배포:** VM은 수동으로 배포한다(clone·빌드·덤프 복원). CD는 GHCR 이미지 빌드·푸시(ADR-019)만 하고 서버에 접속하지 않는다.
+- **배포:** VM은 수동으로 배포한다(clone·빌드·덤프 복원). CD는 GHCR 이미지 빌드·푸시(ADR-019)만 하고 서버에 접속하지 않는다. VM `.env`는 VM에서 직접 작성하고 권한을 `600`으로 둔다(ADR-021의 서버 SCP 주입 대체).
 
 옵션 1은 조회만 필요한 기간에 LLM·ONNX 서비스까지 상시 가동해 비용이 크고, 공개 주소에서 주입이 가능해진다. 옵션 2는 PC가 꺼지거나 터널이 재시작되면 주소가 바뀌어 채점 기간 유지에 맞지 않는다.
 
@@ -82,6 +82,7 @@ ADR-014는 전체 스택을 Vultr 서버 한 대에 올리고, ADR-018은 프론
 ## 연관 ADR
 
 - Supersedes ADR-014, ADR-018, ADR-020
+- Refines ADR-021 (서버 `.env` 주입 방식만 대체)
 - Related to ADR-017 (세션 쿠키), ADR-019 (GHCR)
 
 ## 참조

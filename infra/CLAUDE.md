@@ -33,7 +33,7 @@ Every service in `docker-compose.yml` must declare `mem_limit`. Do not add a ser
 ## 5. Environment variables
 
 - Commit `.env.example` only. Never commit `.env`.
-- Secrets are injected by GitHub Actions CD via SCP from GitHub Secrets (ADR-021). Do not add secrets to any tracked file.
+- Local secrets live in `.env`; GitHub Secrets hold only values that workflows use. CD does not connect to any server — the read-only backend VM's `.env` is written on the VM (ADR-021, ADR-030). Do not add secrets to any tracked file.
 - For variable names and descriptions, see `docs/ops/env-setup.md`.
 
 ## 6. Ports
