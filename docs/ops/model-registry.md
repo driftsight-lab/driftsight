@@ -53,8 +53,8 @@ README.md         # 모델 카드
 
 ### 3.2 업로드 조건
 
-1. `docs/experiments/log.md`에 기록되고 상태가 `완료`인 실험의 모델만 올린다.
-2. 같은 test 지표가 `experiments/results/A/.../metrics.json`에 있어야 한다.
+1. 결과 폴더(`config.yaml`·`metrics.json`·`env.txt`)가 커밋되고 `contaminated` 표시가 없는 실험의 모델만 올린다 (`protocol.md` > 0.2 · 0.3).
+2. 같은 test 지표가 `docs/experiments/results/A/.../metrics.json`에 있어야 한다.
 
 ### 3.3 버전 태그 `v{major}.{minor}.{patch}`
 
@@ -68,7 +68,7 @@ README.md         # 모델 카드
 
 - 학습 데이터·분할(RAGTruth train/dev 분리 시드), 학습 설정, 시드
 - test 지표: 응답 단위 F1, 토큰 단위 F1, 크기(MB), **Vultr vhp-4c-8gb CPU p95 지연** (형식별)
-- 연결 정보: `log.md` 항목 날짜, git commit, `experiments/configs/` 경로
+- 연결 정보: 결과 폴더 경로(`docs/experiments/results/A/{YYYYMMDD}-{실험명}-s{seed}/`), git commit, `model/configs/` 경로
 - 한계: 영어 전용, RAGTruth 분포 기준
 
 ### 3.5 업로드 예
@@ -213,7 +213,7 @@ print(info.sha)   # 이 값을 EMBEDDING_REVISION에 고정
 
 ## 6. 모델 교체 절차 (LettuceDetect → 자체 모델 등)
 
-1. 과제 A 평가를 같은 평가 코드로 실행해 `log.md`에 기록한다.
+1. 과제 A 평가를 같은 평가 코드로 실행해 결과 폴더(`docs/experiments/results/A/`)에 기록한다.
 2. **ADR-027**의 교체 기준(F1 손실 허용 범위 안 + CPU p95 지연 또는 모델 크기 감소)을 충족하는지 확인한다. 손실 허용 범위는 SP2 1차 실험 후 두 파트가 정확도–효율 곡선을 보고 합의한다.
 3. 환경변수 변경 PR → 상대 담당자 승인 (CODEOWNERS 핵심 경로)
 4. **교체 시점을 서비스 파트에 공유**: 1단계 점수 분포가 바뀌므로 드리프트 기준을 다시 잡아야 한다. 그렇지 않으면 모델 교체 자체가 드리프트로 잡힌다.

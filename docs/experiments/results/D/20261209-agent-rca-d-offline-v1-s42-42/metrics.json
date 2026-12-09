@@ -1,0 +1,463 @@
+{
+  "task": "D",
+  "experiment": "d-offline-v1",
+  "seeds": [
+    42
+  ],
+  "definitions": {
+    "incident_match": "회차 [started_at, ended_at) 안에서 정답 applied_at 이후 처음 감지된 인시던트 1건. 없으면 미탐지 회차",
+    "top1_accuracy": "에이전트 평가 대상(연결된 인시던트 중 agent_fallback=false이고 조사 완료) 중 incidents.top1_version_change_id가 정답 변경인 비율",
+    "top3_accuracy": "같은 대상 중 agent_result.candidates rank 1~3 안에 정답 변경이 있는 비율",
+    "all_runs": "보조: 미탐지 회차를 오답으로 더한 분모(폴백·조사 미완료 인시던트 회차는 제외)",
+    "decoy_rate": "1순위가 디코이(is_decoy=true 이벤트의 변경)인 비율",
+    "other_rate": "1순위가 주입 이벤트에 연결되지 않은 변경(baseline 적용·복원, 앞 회차 변경 등)인 비율. 디코이 오지목에 넣지 않는다",
+    "baseline.detected_at": "규칙 기반(policies.md > 3.5): 조사 범위 안 detected_at 이전 가장 최근 변경(notification 종류 제외)",
+    "baseline.estimated_start_at": "규칙 기반 보조(protocol.md > 과제 D): 저하 시작 추정 시각 이전 가장 최근 변경. 기준 시각은 트리거 창 window_start, 없으면 incidents.estimated_start_at",
+    "baseline.agent_set": "에이전트 평가 대상과 같은 인시던트 집합에서의 기준선",
+    "baseline.matched": "연결된 인시던트 전체(폴백 포함)에서의 기준선",
+    "fallback_rate": "연결된 인시던트 중 agent_fallback=true 비율",
+    "cost": "tool_calls = agent_steps 행 수(행이 없으면 agent_result.usage.calls), tokens = agent_result.usage 입력+출력(모든 LLM 호출, usage가 없으면 agent_steps 합으로 대신하고 token_source로 표시), step_tokens = agent_steps 토큰 합(도구 호출 응답만, 최종 결론 호출 제외), cost_usd = agent_result.usage.cost_usd, duration_sec = agent_steps 첫 호출 → 마지막 호출 (없으면 incidents.created_at → updated_at, duration_source로 표시)",
+    "evidence_accuracy": "consensus 행 중 c1·c2가 모두 예이고 c3·c4 중 하나 이상 예인 비율. c5는 따로 보고"
+  },
+  "top_k": 3,
+  "data": {
+    "runs_by_scenario": {
+      "SCN-001": 1
+    },
+    "runs_by_condition": {
+      "with_decoy": 1
+    },
+    "incidents_in_dump": 0,
+    "version_changes_in_dump": 14,
+    "excluded_runs": [],
+    "dump": {
+      "exported_at": "2026-12-08T21:01:42.332246+00:00",
+      "warmup_minutes": 60,
+      "counts": {
+        "runs": 1,
+        "events": 3,
+        "traces": 4215,
+        "evaluations": 4726,
+        "version_changes": 14,
+        "quality_windows": 90,
+        "incidents": 0,
+        "agent_steps": 0,
+        "embeddings": 4215
+      },
+      "embedding_dim": 384
+    }
+  },
+  "degradation": {
+    "SCN-001": {
+      "runs": 1,
+      "pre_n": 900,
+      "post_n": 1800,
+      "label_source": "final_label",
+      "pre_rate": 0.0733,
+      "post_rate": 0.0506,
+      "increase": -0.0228,
+      "p_value": 0.9914399425493073,
+      "confirmed": false,
+      "status": "not_confirmed"
+    }
+  },
+  "overall": {
+    "runs": 1,
+    "runs_by_condition": {
+      "with_decoy": 1
+    },
+    "runs_without_correct_change": 0,
+    "detected_runs": 0,
+    "undetected_runs": 1,
+    "agent_runs": 0,
+    "fallback_runs": 0,
+    "pending_runs": 0,
+    "agent": {
+      "n": 0,
+      "top1_correct": 0,
+      "top1_accuracy": null,
+      "top3_correct": 0,
+      "top3_accuracy": null,
+      "top1_outcomes": {
+        "correct": 0,
+        "decoy": 0,
+        "other": 0,
+        "none": 0
+      },
+      "decoy_rate": null,
+      "other_rate": null,
+      "all_runs": {
+        "n": 1,
+        "top1_accuracy": 0.0,
+        "top3_accuracy": 0.0
+      },
+      "top1_candidate_mismatch": 0
+    },
+    "baseline": {
+      "detected_at": {
+        "agent_set": {
+          "n": 0,
+          "top1_correct": 0,
+          "top1_accuracy": null,
+          "outcomes": {
+            "correct": 0,
+            "decoy": 0,
+            "other": 0,
+            "none": 0
+          },
+          "decoy_rate": null
+        },
+        "matched": {
+          "n": 0,
+          "top1_correct": 0,
+          "top1_accuracy": null,
+          "outcomes": {
+            "correct": 0,
+            "decoy": 0,
+            "other": 0,
+            "none": 0
+          },
+          "decoy_rate": null
+        },
+        "all_runs": {
+          "n": 1,
+          "top1_accuracy": 0.0
+        }
+      },
+      "estimated_start_at": {
+        "agent_set": {
+          "n": 0,
+          "top1_correct": 0,
+          "top1_accuracy": null,
+          "outcomes": {
+            "correct": 0,
+            "decoy": 0,
+            "other": 0,
+            "none": 0
+          },
+          "decoy_rate": null
+        },
+        "matched": {
+          "n": 0,
+          "top1_correct": 0,
+          "top1_accuracy": null,
+          "outcomes": {
+            "correct": 0,
+            "decoy": 0,
+            "other": 0,
+            "none": 0
+          },
+          "decoy_rate": null
+        },
+        "all_runs": {
+          "n": 1,
+          "top1_accuracy": 0.0
+        }
+      }
+    },
+    "fallback": {
+      "incidents": 0,
+      "fallback": 0,
+      "fallback_rate": null,
+      "reasons": {},
+      "baseline_mismatch": 0
+    },
+    "cost": {
+      "agent": {
+        "incidents": 0,
+        "tool_calls": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "tokens": null,
+        "step_tokens": null,
+        "cost_usd": null,
+        "duration_sec": null,
+        "duration_source": {},
+        "token_source": {}
+      },
+      "all_investigated": {
+        "incidents": 0,
+        "tool_calls": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "tokens": null,
+        "step_tokens": null,
+        "cost_usd": null,
+        "duration_sec": null,
+        "duration_source": {},
+        "token_source": {}
+      }
+    }
+  },
+  "by_scenario": {
+    "SCN-001": {
+      "degradation_confirmed": false,
+      "degradation_status": "not_confirmed",
+      "runs": 1,
+      "runs_by_condition": {
+        "with_decoy": 1
+      },
+      "runs_without_correct_change": 0,
+      "detected_runs": 0,
+      "undetected_runs": 1,
+      "agent_runs": 0,
+      "fallback_runs": 0,
+      "pending_runs": 0,
+      "agent": {
+        "n": 0,
+        "top1_correct": 0,
+        "top1_accuracy": null,
+        "top3_correct": 0,
+        "top3_accuracy": null,
+        "top1_outcomes": {
+          "correct": 0,
+          "decoy": 0,
+          "other": 0,
+          "none": 0
+        },
+        "decoy_rate": null,
+        "other_rate": null,
+        "all_runs": {
+          "n": 1,
+          "top1_accuracy": 0.0,
+          "top3_accuracy": 0.0
+        },
+        "top1_candidate_mismatch": 0
+      },
+      "baseline": {
+        "detected_at": {
+          "agent_set": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "matched": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "all_runs": {
+            "n": 1,
+            "top1_accuracy": 0.0
+          }
+        },
+        "estimated_start_at": {
+          "agent_set": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "matched": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "all_runs": {
+            "n": 1,
+            "top1_accuracy": 0.0
+          }
+        }
+      },
+      "fallback": {
+        "incidents": 0,
+        "fallback": 0,
+        "fallback_rate": null,
+        "reasons": {},
+        "baseline_mismatch": 0
+      },
+      "cost": {
+        "agent": {
+          "incidents": 0,
+          "tool_calls": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "tokens": null,
+          "step_tokens": null,
+          "cost_usd": null,
+          "duration_sec": null,
+          "duration_source": {},
+          "token_source": {}
+        },
+        "all_investigated": {
+          "incidents": 0,
+          "tool_calls": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "tokens": null,
+          "step_tokens": null,
+          "cost_usd": null,
+          "duration_sec": null,
+          "duration_source": {},
+          "token_source": {}
+        }
+      }
+    }
+  },
+  "by_condition": {
+    "with_decoy": {
+      "runs": 1,
+      "runs_by_condition": {
+        "with_decoy": 1
+      },
+      "runs_without_correct_change": 0,
+      "detected_runs": 0,
+      "undetected_runs": 1,
+      "agent_runs": 0,
+      "fallback_runs": 0,
+      "pending_runs": 0,
+      "agent": {
+        "n": 0,
+        "top1_correct": 0,
+        "top1_accuracy": null,
+        "top3_correct": 0,
+        "top3_accuracy": null,
+        "top1_outcomes": {
+          "correct": 0,
+          "decoy": 0,
+          "other": 0,
+          "none": 0
+        },
+        "decoy_rate": null,
+        "other_rate": null,
+        "all_runs": {
+          "n": 1,
+          "top1_accuracy": 0.0,
+          "top3_accuracy": 0.0
+        },
+        "top1_candidate_mismatch": 0
+      },
+      "baseline": {
+        "detected_at": {
+          "agent_set": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "matched": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "all_runs": {
+            "n": 1,
+            "top1_accuracy": 0.0
+          }
+        },
+        "estimated_start_at": {
+          "agent_set": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "matched": {
+            "n": 0,
+            "top1_correct": 0,
+            "top1_accuracy": null,
+            "outcomes": {
+              "correct": 0,
+              "decoy": 0,
+              "other": 0,
+              "none": 0
+            },
+            "decoy_rate": null
+          },
+          "all_runs": {
+            "n": 1,
+            "top1_accuracy": 0.0
+          }
+        }
+      },
+      "fallback": {
+        "incidents": 0,
+        "fallback": 0,
+        "fallback_rate": null,
+        "reasons": {},
+        "baseline_mismatch": 0
+      },
+      "cost": {
+        "agent": {
+          "incidents": 0,
+          "tool_calls": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "tokens": null,
+          "step_tokens": null,
+          "cost_usd": null,
+          "duration_sec": null,
+          "duration_source": {},
+          "token_source": {}
+        },
+        "all_investigated": {
+          "incidents": 0,
+          "tool_calls": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "tokens": null,
+          "step_tokens": null,
+          "cost_usd": null,
+          "duration_sec": null,
+          "duration_source": {},
+          "token_source": {}
+        }
+      }
+    }
+  },
+  "evidence": {
+    "status": "E-4 미확정 제안 체크리스트 (protocol.md > 과제 D 근거 정확성 체크리스트)",
+    "note": "평가자 CSV 미입력"
+  },
+  "limitations": [
+    "규칙 기반 기준선은 감지 직전 변경을 고르므로 디코이가 정답보다 앞에 있으면(디코이 규칙 4) 정답을 고르기 쉽다. 기준선 비교 해석 시 디코이 배치를 함께 본다",
+    "근거 정확성 체크리스트는 E-4 미확정 제안이다",
+    "저하 확인: 2단계 전수 채점이 아니어서 최종 라벨로 환각 비율을 계산했다(과제 C와 같은 한계)"
+  ]
+}
