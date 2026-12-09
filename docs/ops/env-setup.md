@@ -296,6 +296,9 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 > **라우팅 τ·r (정책 3.2)**: `WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`는 초기값이다. 콘솔에서 라우팅 정책을 적용해 `version_changes`(kind=`routing`)가 생기면 그 값이 우선하고, 워커는 배치마다 다시 읽는다. 범위(0.0~1.0) 밖이면 기동이 중단되고, `WORKER_SAMPLE_RATE=0`이면 기동 시 경고를 남긴다.
 > 
 
+> **메모리가 작은 PC**: 워커는 루프 `WORKER_CONCURRENCY`개가 각각 최대 `WORKER_BATCH_SIZE`건을 동시에 잡는다(기본 4 × 16 = 64건). 2단계 채점이 몰리면 `mem_limit`(2048m)을 넘어 OOM으로 재시작이 반복될 수 있다. 이때 `.env`에서 `WORKER_CONCURRENCY=2`·`WORKER_BATCH_SIZE=4`로 낮추고 `docker compose up -d worker`로 워커만 다시 만든다. 한도 자체를 올려야 하면 저장소 밖 compose 덮어쓰기 파일(`-f`)에 `mem_limit`을 둔다. `WORKER_BATCH_SIZE` 상한은 16이다(interfaces.md > 5.1).
+> 
+
 > **불변식 (정책 2.2)**: `WORKER_BATCH_WAIT_SECONDS` < `DRIFT_WINDOW_MINUTES`(초 환산), `WORKER_STALE_LOCK_SECONDS` > `max(LLM_TIMEOUT_SECONDS, LLM_JUDGE_TIMEOUT_SECONDS)` 를 항상 만족해야 한다. 위반 시 기동이 중단된다.
 > 
 

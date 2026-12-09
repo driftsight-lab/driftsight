@@ -124,6 +124,9 @@ services:
       WORKER_ONNX_THRESHOLD: ${WORKER_ONNX_THRESHOLD:-0.6}
       WORKER_SAMPLE_RATE: ${WORKER_SAMPLE_RATE:-0.05}
       WORKER_LLM_STAGE_ENABLED: ${WORKER_LLM_STAGE_ENABLED:-true}
+      # 처리 루프 수·배치 크기 — 메모리가 작은 PC에서 낮춘다 (env-setup.md > Worker)
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      WORKER_BATCH_SIZE: ${WORKER_BATCH_SIZE:-16}
       LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-claude-sonnet-5-5}
       LLM_BUDGET_USD: ${LLM_BUDGET_USD:-200}
       CONFIGS_DIR: /app/configs
