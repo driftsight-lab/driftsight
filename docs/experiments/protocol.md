@@ -25,20 +25,22 @@ test·보고용 분할은 하이퍼파라미터·프롬프트 조정에 쓰지 �
 ### 0.3 저장 경로
 
 ```
-experiments/
-  configs/{과제}/{실험명}.yaml          # 실행 설정, git 커밋
-  scripts/                             # 실행 스크립트, git 커밋
+model/
+  configs/{영역}/{실험명}.yaml          # 실행 설정, git 커밋
+  src/                                 # 실행 스크립트(evaluate/, convert/ 등), git 커밋
+docs/experiments/
   results/{과제}/{YYYYMMDD}-{실험명}-s{seed}/
     config.yaml          # 실제 실행된 설정 사본 (모델 revision 포함)
     metrics.json         # 최종 지표, git 커밋
-    predictions.jsonl    # 샘플별 예측, git 제외(.gitignore)
     env.txt              # pip freeze, git commit, 하드웨어
   figures/               # 결과표·그래프, 스크립트로 자동 생성
+models/                  # 샘플별 예측·점수·덤프, git 제외(.gitignore)
 ```
 
-예시: `experiments/results/A/20261104-modernbert-base-s42/`
+예시: `docs/experiments/results/A/20261206-lettucedetect-onnx-int8-s42/`
 
-- 결과를 내는 코드는 노트북이 아니라 `scripts/` + `configs/`로 실행한다. 노트북은 탐색용.
+- 여러 회차의 시드를 한 번에 집계하는 과제 C·D는 폴더 이름을 `-s{첫 시드}-{끝 시드}`로 쓴다. 시드가 1개여도 같은 형식이다. 예: `docs/experiments/results/C/20261209-drift-offline-c-offline-v1-s42-42/`
+- 결과를 내는 코드는 노트북이 아니라 `model/src/` 스크립트 + `model/configs/`로 실행한다. 노트북은 탐색용.
 - 그래프·표는 `figures/` 생성 스크립트로 자동 생성한다. 손으로 만들지 않는다.
 
 ### 0.4 통계 보고
