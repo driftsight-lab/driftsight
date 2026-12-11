@@ -1,6 +1,6 @@
 # Docker 컨테이너 운영 매뉴얼
 
-> **최종 수정일**: 2026-12-01   
+> **최종 수정일**: 2026-12-09   
 > **담당**: AI-SVC
 
 ---
@@ -32,7 +32,7 @@
 
 ## 2. 메모리 할당 기준
 
-`docker-compose.yml`에서 `mem_limit`으로 상한을 설정한다. 서버 총 RAM **8 GB** (vhp-4c-8gb, ADR-014):
+`docker-compose.yml`에서 `mem_limit`으로 상한을 설정한다. 전체 스택을 한 호스트에서 돌릴 때 기준 RAM **8 GB**:
 
 | 컨테이너 | mem_limit | 비고 |
 | --- | --- | --- |
@@ -166,38 +166,144 @@ curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
 | 8.5-04 | http://localhost:3000 로그인 → 대시보드·트레이스 화면 접근 |
 | 8.5-05 | 대시보드 품질 시계열이 주입(시작 + 30분) 이후 하락, 변경 주석에 디코이(20분)·정답(30분) 두 건 |
 
+- 과제 C·D 오프라인 평가에 쓸 회차는 3)에서 `"mode":"experiment"`로 시작한다. 실험 지표와 덤프 스크립트(`model/src/evaluate/drift_export.py`)는 `mode='experiment'`이고 `status='COMPLETED'`인 회차만 읽는다(erd.md > injection_runs). `experiment`에서는 `"immediate": true`를 함께 보낼 수 없다(api.md > 9.2).
 - 회차가 끝나면 RAG가 배포 설정으로 되돌리고 그 변경도 이력에 남는다(actor `SCN-001:restore`).
 - RAG를 회차 도중 재시작하면 회차는 `ABORTED`로 닫힌다. 지표에서 제외하고 다시 실행한다.
 - LLM 없이 기동·1단계만 확인하려면 `WORKER_LLM_STAGE_ENABLED=false`로 워커를 띄우고 RAG 대신 수집 API로 트레이스를 넣는다(이 경우 생성·2단계 비용 없음).
 
 ---
 
-## 4. 운영 환경 실행
+## 4. 운영 환경 실행 (공개 주소)
 
-운영 서버에서는 `docker-compose.override.yml`을 사용하지 않는다.
+공개 주소는 Vercel 프론트엔드와 조회용 백엔드 VM으로 운영한다(ADR-030). 수집·검사·드리프트·주입은 로컬 Compose(3장)에서 실행하고, VM에는 그 결과 DB 사본과 `postgres`·`console`만 둔다. CD는 서버에 배포하지 않으므로 아래 절차는 수동으로 한다.
+
+```
+브라우저 → Vercel(frontend, rewrite /api/*) → VM 공개 주소 → console:8002 → postgres(DB 사본)
+```
+
+> **고정 주소 전환 전 구성**: 4.5는 현재 동작 중인 Cloudflare Quick Tunnel 절차다. ADR-030의 고정 주소(공용 IP DNS 이름 레이블 + Caddy 80·443)로 전환하면 4.5를 바꾼다.
+
+### 4.1 VM 준비
+
+| 항목 | 값 |
+| --- | --- |
+| VM | Azure, Korea Central, `Standard_B2ls_v2`(2 vCPU·4 GiB), Ubuntu 24.04 LTS x64 |
+| 디스크 | OS 디스크 64 GiB — console 이미지(약 9.3 GB)와 빌드 캐시를 담는다. 30 GiB는 부족하다 |
+| 인바운드 | SSH(22)만. Quick Tunnel은 아웃바운드 연결이라 HTTP 포트를 열지 않는다 |
+| 인증 | SSH 공개 키 |
+
+학생 구독은 지역별로 쓸 수 있는 크기가 제한된다. 지역을 먼저 정하고 "모든 크기 보기"의 사용 가능 그룹에서 고른다.
+
+VM 셸에서:
 
 ```bash
-cd /opt/driftsight
+# 스왑 4GB — 메모리 4GiB에서 이미지 빌드 대비
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
-# .env 파일 확인 (cd.yml이 GitHub Secrets에서 SCP로 주입)
-ls -la .env
-chmod 600 .env
-
-# GHCR 로그인 (최초 1회 또는 토큰 갱신 시)
-echo "${GHCR_TOKEN}" | docker login ghcr.io -u <GITHUB_USERNAME> --password-stdin
-
-# 최신 이미지 Pull
-docker compose pull
-
-# 서비스 기동
-docker compose up -d --remove-orphans
-
-# DB 마이그레이션
-docker compose exec -T console alembic upgrade head
-
-# 댕글링 이미지 정리
-docker image prune -f
+# Docker — 설치 후 다시 접속해야 docker 그룹이 적용된다
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER" && exit
 ```
+
+다시 접속한 뒤:
+
+```bash
+docker compose version
+git clone --branch develop https://github.com/driftsight-lab/driftsight.git ~/driftsight
+```
+
+### 4.2 `.env` 작성
+
+조회에 필요한 값만 새로 만든다. 로컬 `.env`를 복사하지 않는다 — LLM 키·주입 토큰·Slack 웹훅이 서버에 없어야 공개 주소에서 주입이 실행되지 않는다.
+
+```bash
+cd ~/driftsight && umask 077 && cat > .env <<EOF
+COMPOSE_PROJECT_NAME=driftsight
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+CONSOLE_SECRET_KEY=$(openssl rand -hex 32)
+CONSOLE_PUBLIC_URL=<Vercel 공개 주소>
+AGENT_DB_DSN=
+ANTHROPIC_API_KEY=
+CONSOLE_ADMIN_PASSWORD=
+EMBEDDING_REVISION=
+GF_SECURITY_ADMIN_PASSWORD=
+EOF
+```
+
+- 빈 값 5개는 compose에 기본값이 없는 변수라 경고를 막으려고 선언만 한다. console은 쓰지 않는다.
+- 관리자 계정은 4.4의 덤프에 들어 있으므로 `CONSOLE_ADMIN_PASSWORD`와 시드 실행이 필요 없다.
+- 권한 확인: `stat -c %a .env` → `600`
+
+### 4.3 console 빌드·postgres 기동
+
+`docker-compose.override.yml` 없이 기본 파일만 쓴다. 빌드는 수 분 걸리므로 SSH가 끊겨도 계속되게 백그라운드로 돌린다.
+
+```bash
+cd ~/driftsight
+nohup docker compose -f docker-compose.yml build console > ~/build.log 2>&1 &
+tail -f ~/build.log                     # "Image driftsight-console Built" 확인 후 Ctrl+C
+docker compose -f docker-compose.yml up -d postgres
+docker compose -f docker-compose.yml ps postgres      # (healthy)
+```
+
+### 4.4 DB 사본 복원
+
+로컬(Git Bash)에서 덤프를 만들어 VM으로 보낸다. `driftsight_ro`는 마이그레이션이 만드는 클러스터 역할이라 덤프에 들어가지 않으므로 `--no-privileges`로 GRANT를 뺀다.
+
+```bash
+# 로컬
+docker exec driftsight-postgres-1 pg_dump -U driftsight -d driftsight \
+  --clean --if-exists --no-owner --no-privileges | gzip > ~/driftsight.sql.gz
+scp -i <SSH 키> ~/driftsight.sql.gz <VM 사용자>@<VM_IP>:~/
+```
+
+```bash
+# VM
+cd ~/driftsight
+gunzip -c ~/driftsight.sql.gz | docker compose -f docker-compose.yml exec -T postgres \
+  psql -U driftsight -d driftsight -q > ~/restore.log 2>&1
+echo "exit $? / ERROR $(grep -c ERROR ~/restore.log)"     # exit 0 / ERROR 0
+```
+
+- 로컬과 VM에서 `traces`·`evaluations`·`users` 등 행 수를 같은 쿼리로 세어 비교한다. 로컬 drift가 돌고 있으면 `quality_windows`는 덤프 뒤에 늘어난 만큼 차이 난다.
+
+### 4.5 console 기동·외부 공개 (Quick Tunnel)
+
+```bash
+cd ~/driftsight
+docker compose -f docker-compose.yml up -d console
+docker run --rm --network driftsight_default curlimages/curl -s -o /dev/null \
+  -w '%{http_code}\n' http://console:8002/api/v1/auth/me          # 401
+
+# 터널 컨테이너 — compose 네트워크에 붙여 console:8002로 보낸다
+docker run -d --name ds-tunnel --restart unless-stopped --network driftsight_default \
+  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://console:8002
+docker logs ds-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+```
+
+- 네트워크 이름은 `COMPOSE_PROJECT_NAME` 기준(`driftsight` → `driftsight_default`)이다.
+- **터널 컨테이너가 재시작되면(VM 재부팅 포함) 주소가 바뀐다.** 바뀐 주소로 4.6을 다시 한다.
+
+### 4.6 Vercel 설정
+
+| 항목 | 값 |
+| --- | --- |
+| Import | GitHub 저장소에서 frontend 하나만(single project) |
+| Root Directory | `frontend` (Preset Next.js) |
+| Environment Variables | `CONSOLE_API_URL` = 4.5 주소(끝 `/` 없이), **Production만** |
+
+- `NEXT_PUBLIC_API_URL`은 넣지 않는다. 브라우저가 백엔드에 직접 요청하게 되어 세션 쿠키가 전달되지 않는다(env-setup.md > Frontend).
+- `CONSOLE_API_URL`은 빌드 시 평가된다. 값을 바꾸면 Deployments > 최신 Production 배포 > **Redeploy**를 한다.
+
+### 4.7 확인
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me     # 401
+```
+
+- 브라우저 시크릿 창에서 공개 주소 → 콘솔 로그인 → 대시보드·트레이스에 DB 사본 데이터가 보이는지 확인한다.
+- 로그인 잠금은 아이디 + 클라이언트 IP 기준인데, 터널 뒤에서는 모든 사용자가 같은 IP로 보인다. 같은 아이디를 여러 사람이 쓰면 잠금을 함께 받는다(policies.md > 1.1).
 
 ---
 

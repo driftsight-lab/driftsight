@@ -59,7 +59,7 @@ Reference documents are written in Korean. Section titles below keep the origina
 
 | Work | Read first |
 | --- | --- |
-| Any work | `docs/adr/` (ADR-001–029) |
+| Any work | `docs/adr/` (ADR-001–030) |
 | Feature scope, priority | `docs/specs/SDD.md` |
 | Interface contracts | `docs/specs/interfaces.md` |
 | API specifications | `docs/specs/api.md` |

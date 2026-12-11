@@ -40,6 +40,9 @@ frontend/out/
 frontend/.npm
 frontend/*.tsbuildinfo
 
+# vercel — CLI 연결 정보(프로젝트·조직 ID)
+.vercel/
+
 # terraform
 infra/terraform/*.tfstate
 infra/terraform/*.tfstate.backup

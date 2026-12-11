@@ -143,11 +143,6 @@ GF_SECURITY_ADMIN_PASSWORD=                # 필수
 # 두 채널을 분리한다. 섞이면 시연 중 운영 경보가 품질 알림처럼 보인다. (텔레메트리 문서 7.2)
 SLACK_WEBHOOK_URL_QUALITY=                 # 필수 — 품질 드리프트 경보 (#quality)
 SLACK_WEBHOOK_URL_OPS=                     # 권장 — 운영 이상 경보 (#ops). 없으면 QUALITY URL과 동일값 사용
-
-# ☁️ 운영 서버 (Vultr) — 로컬 개발 시 불필요
-
-VULTR_SERVER_IP=
-IMAGE_TAG=latest                           # GHCR 이미지 태그 (운영에서는 sha-<커밋> 고정 권장)
 ```
 
 ---
@@ -293,12 +288,15 @@ python -c "from huggingface_hub import model_info; print(model_info('sentence-tr
 | `WORKER_SAMPLE_RATE` | `0.05` | **r** — 2단계 무작위 표본 비율. `0`으로 설정하면 누락률(miss rate) 측정 불가. |
 | `WORKER_LLM_STAGE_ENABLED` | `true` | `false`로 설정하면 1단계 ONNX만 실행 (LLM 비용 없음). 초기 테스트 시 유용. |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2` | 작업 대기열 폴링 간격(초). 줄이면 레이턴시↓, DB 부하↑. |
-| `WORKER_CONCURRENCY` | `4` | 동시 처리 워커 수. 서버 RAM **8GB** 기준 4 권장. mem_limit 1536m 고려. |
+| `WORKER_CONCURRENCY` | `4` | 동시 처리 워커 수. 서버 RAM **8GB** 기준 4 권장. mem_limit 2048m 고려. |
 | `WORKER_BATCH_WAIT_SECONDS` | `2` | 배치 대기 상한(초). 2초 또는 BATCH_SIZE 건 중 먼저 도달한 조건에서 추론 실행 (정책 TTL 표). |
 | `WORKER_BATCH_SIZE` | `16` | 한 번에 ONNX 추론할 최대 건수. |
 | `WORKER_STALE_LOCK_SECONDS` | `300` | 검사 작업 점유 만료(초). `locked_at`이 이 시간을 넘긴 `RUNNING` 작업은 `PENDING`으로 되돌린다 (정책 TTL 표). |
 
 > **라우팅 τ·r (정책 3.2)**: `WORKER_ONNX_THRESHOLD`·`WORKER_SAMPLE_RATE`는 초기값이다. 콘솔에서 라우팅 정책을 적용해 `version_changes`(kind=`routing`)가 생기면 그 값이 우선하고, 워커는 배치마다 다시 읽는다. 범위(0.0~1.0) 밖이면 기동이 중단되고, `WORKER_SAMPLE_RATE=0`이면 기동 시 경고를 남긴다.
+> 
+
+> **메모리가 작은 PC**: 워커는 루프 `WORKER_CONCURRENCY`개가 각각 최대 `WORKER_BATCH_SIZE`건을 동시에 잡는다(기본 4 × 16 = 64건). 2단계 채점이 몰리면 `mem_limit`(2048m)을 넘어 OOM으로 재시작이 반복될 수 있다. 이때 `.env`에서 `WORKER_CONCURRENCY=2`·`WORKER_BATCH_SIZE=4`로 낮추고 `docker compose up -d worker`로 워커만 다시 만든다. 한도 자체를 올려야 하면 저장소 밖 compose 덮어쓰기 파일(`-f`)에 `mem_limit`을 둔다. `WORKER_BATCH_SIZE` 상한은 16이다(interfaces.md > 5.1).
 > 
 
 > **불변식 (정책 2.2)**: `WORKER_BATCH_WAIT_SECONDS` < `DRIFT_WINDOW_MINUTES`(초 환산), `WORKER_STALE_LOCK_SECONDS` > `max(LLM_TIMEOUT_SECONDS, LLM_JUDGE_TIMEOUT_SECONDS)` 를 항상 만족해야 한다. 위반 시 기동이 중단된다.
@@ -429,10 +427,13 @@ openssl rand -hex 32
 | --- | --- | --- |
 | `FRONTEND_PORT` | `3000` | Next.js 서버 포트. |
 | `NEXT_PUBLIC_API_URL` | `/api/v1` | 프론트엔드 API 클라이언트 기본 URL. `next.config.ts`의 rewrite가 `/api/*`를 console-api로 프록시한다. |
+| `CONSOLE_API_URL` | `http://console:8002` | rewrite가 `/api/*`를 보낼 콘솔 백엔드 주소. **빌드 시 평가**되므로 바꾸면 다시 빌드한다. 값 끝에 `/`를 붙이지 않는다. compose는 기본값을 쓰고, Vercel에서는 조회용 백엔드 VM의 HTTPS 주소를 넣는다 (ADR-030). |
 
 > `NEXT_PUBLIC_` 접두사가 붙은 변수는 **브라우저에 노출**된다. 비밀값을 절대 넣지 않는다.
-로컬·운영 모두 `/api/v1`(상대 경로)을 기본값으로 사용한다. Next.js rewrite가 내부적으로 console-api로 전달한다 (ADR-018).
+로컬·운영 모두 `/api/v1`(상대 경로)을 기본값으로 사용한다. Next.js rewrite가 내부적으로 console-api로 전달한다 (ADR-030).
 > 
+
+**Vercel 배포 시:** 프로젝트 환경 변수에는 `CONSOLE_API_URL`만 Production 환경으로 등록한다. `NEXT_PUBLIC_API_URL`을 백엔드 절대 주소로 바꾸면 브라우저가 다른 출처로 요청해 세션 쿠키가 전달되지 않는다(ADR-017). 저장소 `.env`를 Vercel로 가져오지 않는다 — 비밀값이 함께 올라간다.
 
 ---
 
@@ -457,15 +458,6 @@ openssl rand -hex 32
 > **두 채널을 반드시 분리한다.** 섞이면 시연 중 운영 경보가 품질 알림처럼 보인다 (텔레메트리 문서 7.2).
 Webhook URL은 유출 시 누구나 메시지를 발송할 수 있으므로 비밀값으로 취급한다 (ADR-021).
 > 
-
----
-
-### ☁️ 운영 서버 (Vultr) — 로컬 개발 시 불필요
-
-| 변수 | 설명 |
-| --- | --- |
-| `VULTR_SERVER_IP` | Vultr 서버 퍼블릭 IP. CD 워크플로우 SSH 접속에 사용. |
-| `IMAGE_TAG` | GHCR에서 Pull할 이미지 태그 (기본: `latest`). 운영에서는 `sha-<커밋>` 고정 권장. |
 
 ---
 
@@ -495,26 +487,16 @@ grep -E "^(POSTGRES_PASSWORD|ANTHROPIC_API_KEY|CONSOLE_SECRET_KEY|CONSOLE_ADMIN_
 
 ## GitHub Secrets 관리
 
-운영 배포에 필요한 비밀값은 `.env`가 아닌 **GitHub Secrets**에서 관리한다.
-CD 파이프라인이 서버 접속 시 Secrets에서 값을 읽어 SCP로 서버의 `.env`에 써넣는다 (ADR-021).
+GitHub Actions 워크플로가 쓰는 비밀값만 **GitHub Secrets**에 등록한다. CD는 서버에 접속하지 않으므로 서버용 비밀값은 Secrets에 두지 않는다 — 조회용 백엔드 VM의 `.env`는 VM에서 직접 작성한다 (ADR-030).
 
 **등록 위치:** GitHub 저장소 → Settings → Secrets and variables → Actions
 
-| GitHub Secret 이름 | 대응 변수 |
+| GitHub Secret 이름 | 쓰는 워크플로 |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` |
-| `HF_TOKEN` | `HF_TOKEN` |
-| `VULTR_SSH_KEY` | 서버 SSH 비밀키 전체 내용 (ADR-020) |
-| `VULTR_SERVER_IP` | `VULTR_SERVER_IP` |
-| `CONSOLE_SECRET_KEY` | `CONSOLE_SECRET_KEY` |
-| `CONSOLE_ADMIN_PASSWORD` | `CONSOLE_ADMIN_PASSWORD` |
-| `POSTGRES_PASSWORD` | `POSTGRES_PASSWORD` |
-| `GF_SECURITY_ADMIN_PASSWORD` | `GF_SECURITY_ADMIN_PASSWORD` |
-| `SLACK_WEBHOOK_URL_QUALITY` | `SLACK_WEBHOOK_URL_QUALITY` |
-| `SLACK_WEBHOOK_URL_OPS` | `SLACK_WEBHOOK_URL_OPS` |
-| `GHCR_TOKEN` | GHCR 이미지 Push·Pull용 GitHub PAT |
+| `ANTHROPIC_API_KEY` | `eval.yml` |
+| `HF_TOKEN` | `eval.yml` |
 
-**배포 스위치:** CD의 서버 배포 잡은 저장소 Variables의 `DEPLOY_ENABLED`가 `true`일 때만 실행된다. 등록 위치는 같은 화면의 **Variables** 탭이다. 서버와 `VULTR_*` Secrets를 등록한 뒤 켠다(SP3).
+GHCR 푸시(`cd.yml`)는 Actions 기본 `GITHUB_TOKEN`으로 인증하므로 따로 등록하지 않는다 (ADR-019).
 
 ---
 
