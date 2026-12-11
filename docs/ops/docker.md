@@ -32,7 +32,7 @@
 
 ## 2. 메모리 할당 기준
 
-`docker-compose.yml`에서 `mem_limit`으로 상한을 설정한다. 서버 총 RAM **8 GB** (vhp-4c-8gb, ADR-014):
+`docker-compose.yml`에서 `mem_limit`으로 상한을 설정한다. 전체 스택을 한 호스트에서 돌릴 때 기준 RAM **8 GB**:
 
 | 컨테이너 | mem_limit | 비고 |
 | --- | --- | --- |
@@ -267,7 +267,6 @@ echo "exit $? / ERROR $(grep -c ERROR ~/restore.log)"     # exit 0 / ERROR 0
 ```
 
 - 로컬과 VM에서 `traces`·`evaluations`·`users` 등 행 수를 같은 쿼리로 세어 비교한다. 로컬 drift가 돌고 있으면 `quality_windows`는 덤프 뒤에 늘어난 만큼 차이 난다.
-- 커밋하지 않은 실험 결과가 화면에 필요하면 `docs/experiments/results/` 아래로 함께 `scp`한다(console이 읽기 전용으로 마운트).
 
 ### 4.5 console 기동·외부 공개 (Quick Tunnel)
 
