@@ -51,19 +51,23 @@ LLM 서비스의 품질 저하는 오류 없이 발생합니다. HTTP 200을 반
 
 ## 시스템 아키텍처
 
+### 전체 스택 (로컬 Docker Compose)
+
+수집·검사·드리프트 판정·원인 분석·주입 실험은 모두 로컬 Docker Compose 전체 스택에서 실행합니다.
+
 ```mermaid
 flowchart TB
     User["사용자 / 트래픽 생성기"]
     Op["운영자 (로그인)"]
-    LLM["Claude API\n생성(소형) · 채점·에이전트(중형)"]
+    LLM["Claude API<br/>생성(소형) · 채점·에이전트(중형)"]
     Slack["Slack Webhook"]
 
-    subgraph Vultr["Vultr vhp-4c-8gb · Docker Compose"]
-        RAG["RAG 서비스\nFastAPI · 계측 SDK(OTel GenAI)"]
-        ING["Ingest API\n트레이스 저장 + 작업 등록"]
-        EW["Eval Worker\n1단계 ONNX · 2단계 LLM"]
-        DM["Drift Monitor\n5분 창 집계 · 인시던트 생성"]
-        AG["원인 분석 에이전트\nMCP 조회 전용"]
+    subgraph Local["로컬 Docker Compose · 전체 스택"]
+        RAG["RAG 서비스<br/>FastAPI · 계측 SDK(OTel GenAI)"]
+        ING["Ingest API<br/>트레이스 저장 + 작업 등록"]
+        EW["Eval Worker<br/>1단계 ONNX · 2단계 LLM"]
+        DM["Drift Monitor<br/>5분 창 집계 · 인시던트 생성"]
+        AG["원인 분석 에이전트<br/>MCP 조회 전용"]
         COL["OTel Collector"]
         DB[("PostgreSQL + pgvector")]
         PROM["Prometheus"]
@@ -83,6 +87,30 @@ flowchart TB
 ```
 
 > 실선: 동기, 점선: 비동기. 검사 계층은 요청 경로 밖에서 동작합니다.
+
+### 공개 주소 (조회 전용)
+
+공개 주소는 Vercel 프론트엔드와 조회용 백엔드 VM으로 운영합니다. VM에는 로컬 스택의 DB 사본과 Console API만 두며, 공개 주소에서는 LLM 호출과 주입 실행이 일어나지 않습니다.
+
+```mermaid
+flowchart LR
+    Browser["브라우저"]
+    LocalDB[("로컬 전체 스택<br/>PostgreSQL")]
+
+    subgraph Vercel["Vercel"]
+        FE["관제 콘솔 Next.js<br/>/api/* 서버 측 전달"]
+    end
+
+    subgraph VM["Azure VM · 조회용 백엔드"]
+        CAPI["Console API"]
+        DB[("PostgreSQL<br/>DB 사본")]
+    end
+
+    Browser --> FE --> CAPI --> DB
+    LocalDB -.->|"덤프 복원"| DB
+```
+
+> 브라우저는 Vercel 주소 하나만 사용하므로 세션 쿠키가 같은 출처 안에서 오갑니다. 데이터는 덤프 시점의 사본입니다. 결정 근거는 [ADR-030](docs/adr/0030-vercel-frontend-readonly-backend-vm.md)에 있습니다.
 
 ---
 
@@ -110,12 +138,12 @@ flowchart TB
 ![Next.js](https://img.shields.io/badge/Next.js_15-000000?style=flat-square&logo=nextdotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Recharts](https://img.shields.io/badge/Recharts-22B5BF?style=flat-square)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 
 ### Database
 
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![pgvector](https://img.shields.io/badge/pgvector-4169E1?style=flat-square)
-![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
 
 ### Observability
 
@@ -128,7 +156,8 @@ flowchart TB
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
 ![GHCR](https://img.shields.io/badge/GHCR-181717?style=flat-square&logo=github&logoColor=white)
-![Vultr](https://img.shields.io/badge/Vultr-007BFC?style=flat-square&logo=vultr&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+![Azure](https://img.shields.io/badge/Azure-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)
 
 ---
 
