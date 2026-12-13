@@ -1,6 +1,6 @@
 # 다이어그램 v1.0
 
-> 최종 수정일: 2026-10-31
+> 최종 수정일: 2026-12-14
 
 ---
 
@@ -19,7 +19,7 @@
 
 > 작성: BOTH
 > 
-- [x]  기획서 4.1 다이어그램과 동기화 완료 여부 확인
+- [ ]  기획서 4.1 다이어그램과 동기화 완료 여부 확인
 
 ### 1.1 전체 아키텍처
 
@@ -30,7 +30,7 @@ flowchart TB
     LLM["Claude API\n생성(소형) · 채점·에이전트(중형)"]
     Slack["Slack\nIncoming Webhook"]
 
-    subgraph Vultr["Vultr vhp-4c-8gb · Docker Compose"]
+    subgraph Local["로컬 Docker Compose · 전체 스택 (공개 주소 구성은 7.2)"]
         direction TB
         CFG["configs/ 버전 파일\n프롬프트 · 모델 · 검색 설정\n(원본은 Git, DB는 해시 레지스트리)"]
 
@@ -44,7 +44,7 @@ flowchart TB
 
         subgraph WORKER_AREA["비동기 워커 계층 (요청 경로 분리)"]
             direction LR
-            EW["Eval Worker\n1단계: ONNX INT8 전수 탐지\n2단계: LLM 선별 채점 + 임베딩"]
+            EW["Eval Worker\n1단계: ONNX(CPU) 전수 탐지\n2단계: LLM 선별 채점 + 임베딩"]
             DM["Drift Monitor\nAPScheduler · 5분 창 집계\nDriftDetector 3종 플러그인"]
             AG["원인 분석 에이전트\n직접 루프 구현 · MCP 조회 전용 도구\n최대 호출 횟수 · 토큰 한도 코드 통제"]
         end
