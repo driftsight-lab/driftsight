@@ -170,25 +170,32 @@ flowchart LR
 ```text
 driftsight/
 ├── backend/              # Python 백엔드 전체 (AI-SVC)
-│   └── src/
-│       ├── sdk/          # OTel 계측 SDK
-│       ├── rag/          # 감시 대상 RAG 서비스
-│       ├── ingest/       # 트레이스 수신·저장 API
-│       ├── worker/       # 비동기 검사 워커
-│       ├── drift/        # 드리프트 판정·인시던트 생성
-│       ├── agent/        # 원인 분석 에이전트
-│       └── console/      # 관제 콘솔 백엔드 API
+│   ├── alembic/          # DB 마이그레이션
+│   ├── src/
+│   │   ├── interfaces/   # 탐지기·판정기 인터페이스 계약 (양 파트 승인)
+│   │   ├── shared/       # 공통 설정·DB 모델
+│   │   ├── sdk/          # OTel 계측 SDK
+│   │   ├── rag/          # 감시 대상 RAG 서비스
+│   │   ├── ingest/       # 트레이스 수신·저장 API
+│   │   ├── worker/       # 비동기 검사 워커
+│   │   ├── drift/        # 드리프트 판정·인시던트 생성
+│   │   ├── agent/        # 원인 분석 에이전트
+│   │   └── console/      # 관제 콘솔 백엔드 API
+│   └── tests/
 ├── model/                # 탐지 모델 연구 (AI-MDL)
-│   └── src/
-│       ├── data/         # 데이터셋 전처리
-│       ├── train/        # 학습 코드
-│       ├── evaluate/     # 평가 스크립트
-│       └── convert/      # ONNX 변환·양자화
+│   ├── configs/          # 실험 설정
+│   ├── src/
+│   │   ├── data/         # 데이터셋 다운로드·전처리
+│   │   ├── convert/      # ONNX 변환·양자화
+│   │   ├── drift/        # 드리프트 판정기 3종
+│   │   └── evaluate/     # 평가·오프라인 실험 스크립트
+│   └── tests/
 ├── frontend/             # Next.js 관제 콘솔 (AI-SVC)
-├── configs/              # 버전 관리 원본 (프롬프트·모델·검색 설정)
+├── configs/              # 버전 관리 원본 (프롬프트·모델·검색 설정·주입 시나리오 등)
 ├── infra/                # OTel Collector·Prometheus·Grafana 설정
-├── docs/                 # 설계 문서·ADR·실험 프로토콜
+├── docs/                 # 설계 문서·ADR·실험 프로토콜·실험 결과
 ├── docker-compose.yml
+├── docker-compose.override.yml   # 로컬 개발용 포트·소스 마운트
 └── .env.example
 ```
 
@@ -201,29 +208,29 @@ driftsight/
 <details>
 <summary><strong>로컬 실행</strong></summary>
 
-### 요구 사항
+Docker와 Docker Compose가 필요합니다. 전체 절차와 1단계 탐지 모델 반입·코퍼스 적재는 [Docker 운영 매뉴얼 > 3. 로컬 개발 환경 실행](docs/ops/docker.md)을 따릅니다.
 
-- Python 3.12+, uv 0.4+
-- Docker & Docker Compose 2.20+
-- Node.js 20 LTS+
-
-### 환경 변수 설정
+### 1. 환경 변수 설정
 
 ```bash
 cp .env.example .env
-# .env에서 POSTGRES_PASSWORD, ANTHROPIC_API_KEY 등 필수 값을 채웁니다 (docs/ops/env-setup.md 필수 값 체크리스트)
+# .env에서 POSTGRES_PASSWORD, ANTHROPIC_API_KEY 등 필수 값을 채웁니다 (docs/ops/env-setup.md)
 ```
 
-### 전체 스택 기동
+### 2. 전체 스택 기동
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --build
+# docker-compose.override.yml(로컬 포트·소스 마운트)은 자동으로 함께 읽힙니다
+docker compose up -d --build postgres otel-collector prometheus grafana rag ingest worker drift agent console frontend
+docker compose ps
 ```
 
-### DB 마이그레이션
+### 3. DB 마이그레이션·시드 계정
 
 ```bash
-docker compose exec console alembic upgrade head
+docker compose run --rm console alembic upgrade head
+# 콘솔 로그인 계정 — .env의 CONSOLE_ADMIN_USERNAME·CONSOLE_ADMIN_PASSWORD로 생성
+docker compose run --rm console python -m src.console.seed
 ```
 
 ### 동작 확인
@@ -231,7 +238,8 @@ docker compose exec console alembic upgrade head
 | 서비스 | 주소 |
 |---|---|
 | 관제 콘솔 | http://localhost:3000 |
-| RAG API 문서 | http://localhost:8001/docs |
+| RAG API 문서 | http://localhost:8000/docs |
+| 관제 콘솔 백엔드 API 문서 | http://localhost:8002/docs |
 | Grafana | http://localhost:3001 |
 
 </details>
@@ -242,8 +250,12 @@ docker compose exec console alembic upgrade head
 
 ## 관련 문서
 
+- [문서 목록](docs/README.md)
 - [Git/GitHub 메뉴얼](CONTRIBUTING.md)
 - [아키텍처 결정 기록 (ADR)](docs/adr/)
 - [기능 요구사항 명세](docs/specs/SDD.md)
+- [API 명세](docs/specs/api.md)
 - [실험 프로토콜](docs/experiments/protocol.md)
-- [운영 런북](docs/ops/runbook.md)
+- [주입 시나리오](docs/experiments/injection-scenarios.md)
+- [Docker 운영 매뉴얼 (로컬 실행·공개 주소 배포)](docs/ops/docker.md)
+- [관제 콘솔 화면](docs/ui/README.md)
