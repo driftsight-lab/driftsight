@@ -154,7 +154,7 @@ sequenceDiagram
     autonumber
     participant EW as Eval Worker
     participant DB as PostgreSQL<br/>(eval_jobs · traces · evaluations)
-    participant DET as Detector<br/>(ONNX INT8, CPU)
+    participant DET as Detector<br/>(ONNX Runtime, CPU)
     participant ROU as Router
     participant EMB as Embedder<br/>(all-MiniLM-L6-v2)
     participant JUD as Judge<br/>(Claude 중형)
