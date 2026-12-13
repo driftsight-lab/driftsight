@@ -67,7 +67,7 @@ README.md         # 모델 카드
 ### 3.4 모델 카드 필수 항목
 
 - 학습 데이터·분할(RAGTruth train/dev 분리 시드), 학습 설정, 시드
-- test 지표: 응답 단위 F1, 토큰 단위 F1, 크기(MB), **Vultr vhp-4c-8gb CPU p95 지연** (형식별)
+- test 지표: 응답 단위 F1, 토큰 단위 F1, 크기(MB), **로컬 PC CPU p95 지연** (형식별, 측정 PC 정보 기록)
 - 연결 정보: 결과 폴더 경로(`docs/experiments/results/A/{YYYYMMDD}-{실험명}-s{seed}/`), git commit, `model/configs/` 경로
 - 한계: 영어 전용, RAGTruth 분포 기준
 

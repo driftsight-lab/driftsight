@@ -1,6 +1,6 @@
 # RunBook 메뉴얼
 
-> **최종 수정일**: 2026-10-31 
+> **최종 수정일**: 2026-12-14 
 > **담당**: AI-SVC
 
 ---
@@ -12,69 +12,58 @@
 
 ## 1. 일반 배포
 
-### 1.1 자동 배포 (정상 케이스)
+공개 주소는 Vercel 프론트엔드와 조회용 백엔드 VM(`postgres`·`console`, DB 사본)으로 운영한다(ADR-030). CD(`cd.yml`)는 GHCR 이미지 빌드·푸시만 하고 서버에 배포하지 않으므로 VM은 수동으로 배포한다.
 
-1. `develop` → `main` PR 생성 후 Squash merge
-2. GitHub Actions `cd.yml` 자동 트리거
-3. backend·frontend 이미지 빌드 + GHCR 푸시 (SHA 태그, ADR-019)
-4. GitHub Secrets → 서버 `.env` SCP 주입 (ADR-021)
-5. SSH Deploy Key로 서버 접속 → `docker compose pull && docker compose up -d` (ADR-020)
-6. `alembic upgrade head` 자동 실행
-7. Grafana 대시보드에서 컨테이너 상태 및 스팬 수신량 확인
+### 1.1 처음 배포
 
-**예상 소요 시간:** 이미지 빌드 3~5분 + 배포 1분
+`docs/ops/docker.md` > 4(4.1 VM 준비 ~ 4.7 확인)를 순서대로 실행한다. Vercel 설정은 4.6이다.
 
-### 1.2 수동 배포 (긴급 또는 CD 실패 시)
+### 1.2 코드 변경 반영 (조회용 VM)
 
 ```bash
-ssh -i ~/.ssh/driftsight_lab root@<VULTR_SERVER_IP>
-cd /opt/driftsight
+ssh -i <SSH 키> <VM 사용자>@<VM_IP>
+cd ~/driftsight
 
-# GHCR 로그인
-echo "${GHCR_TOKEN}" | docker login ghcr.io -u <GITHUB_USERNAME> --password-stdin
-
-# 최신 이미지 Pull
-docker compose pull
-
-# 서비스 재배포 (기존 컨테이너 교체)
-docker compose up -d --remove-orphans
-
-# DB 마이그레이션
-docker compose exec -T console alembic upgrade head
+git pull origin develop
+docker compose -f docker-compose.yml build console
+docker compose -f docker-compose.yml up -d console
 
 # 배포 확인
-docker compose ps
-docker compose logs -f --tail=50
+docker compose -f docker-compose.yml ps
+docker compose -f docker-compose.yml logs --tail=50 console
 ```
+
+- VM에서는 마이그레이션을 실행하지 않는다. 스키마는 로컬에서 마이그레이션한 DB 덤프에 들어 있다.
+- DB 사본 갱신은 `docker.md` > 4.4를 다시 실행한다.
+- Vercel `CONSOLE_API_URL`을 바꾸면 Redeploy한다(`docker.md` > 4.6).
 
 ### 1.3 배포 후 확인 체크리스트
 
-- [ ]  `docker compose ps` — 모든 컨테이너 `Up` 상태
-- [ ]  `docker compose logs -f worker` — "Polling for tasks..." 로그 정상 출력
-- [ ]  Grafana (`http://<IP>:3001`) — 스팬 수신량 0이 아닌지 확인
-- [ ]  콘솔 UI (`http://<IP>:3000`) — 로그인 및 대시보드 로딩 확인
-- [ ]  Prometheus (`http://<IP>:9090`) — `otel-collector` 타겟 UP 상태
+- [ ]  `docker compose -f docker-compose.yml ps` — `postgres` `(healthy)`, `console` `Up`
+- [ ]  `curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me` — `401`
+- [ ]  브라우저 시크릿 창 — 공개 주소 로그인 후 대시보드·트레이스 로딩 확인(`docker.md` > 4.7)
 
 ---
 
 ## 2. 롤백
 
-### 2.1 이전 이미지로 롤백
+### 2.1 이전 버전으로 롤백 (조회용 VM)
+
+VM은 GHCR 이미지를 받지 않고 직접 빌드하므로, 이전 커밋으로 되돌려 다시 빌드한다.
 
 ```bash
-ssh -i ~/.ssh/driftsight_lab root@<VULTR_SERVER_IP>
-cd /opt/driftsight
-
-# SHA 태그로 이전 버전 지정
-# 이전 SHA는 GitHub Actions 실행 이력 또는 GHCR 태그 목록에서 확인
-export IMAGE_TAG=sha-<이전-커밋-SHA>
-
-# docker-compose.yml의 image 태그를 환경변수로 오버라이드
-IMAGE_TAG=${IMAGE_TAG} docker compose up -d
+cd ~/driftsight
+git log --oneline -5                    # 되돌릴 커밋 확인
+git checkout <이전 커밋>
+docker compose -f docker-compose.yml build console
+docker compose -f docker-compose.yml up -d console
 
 # 확인
-docker compose ps
+docker compose -f docker-compose.yml ps
 ```
+
+- 다시 최신으로 돌아갈 때는 `git checkout develop` 후 같은 빌드·기동 명령을 실행한다.
+- 공개 주소가 백엔드에 닿지 않으면 Vercel `CONSOLE_API_URL`을 이전 값으로 되돌리고 Redeploy한다(`docker.md` > 4.6).
 
 ### 2.2 Git revert 후 재배포
 
@@ -83,7 +72,7 @@ docker compose ps
 git revert <commit-hash>
 git push origin main
 
-# → CD 파이프라인 자동 실행으로 revert된 상태가 배포됨
+# → revert가 반영되면 VM에서 1.2 절차로 다시 빌드한다 (CD는 이미지 빌드만, ADR-030)
 ```
 
 ### 2.3 DB 스키마 롤백 (Alembic)
@@ -108,6 +97,8 @@ docker compose exec console alembic downgrade <revision>
 ---
 
 ## 3. 장애 대응
+
+> 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`만 있다.
 
 ### 3.1 서비스 전체 다운 (컨테이너 재시작)
 
@@ -182,7 +173,7 @@ swapon --show
 **대응:**
 
 1. `docker-compose.yml`에서 해당 서비스의 `mem_limit` 상향 조정
-2. Swap 공간 확장 (`vultr.md §5.6` 참고)
+2. Swap 공간 확장 (`docker.md` > 4.1 참고)
 3. worker의 경우 `WORKER_BATCH_SIZE`·`WORKER_CONCURRENCY` 축소 (`.env`)
 
 ### 3.4 Worker 검사 작업 적체
@@ -305,6 +296,8 @@ docker compose exec postgres psql -U driftsight driftsight -c "
 
 ## 4. 서비스별 점검 항목
 
+> 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`만 있다.
+
 ### 4.1 RAG 서비스
 
 ```bash
@@ -401,35 +394,28 @@ docker compose exec postgres psql -U driftsight driftsight -c "
 
 ---
 
-## 6. 서버 Destroy 시점 규칙
+## 6. 조회용 VM 정리
 
-비용 최소화를 위해 아래 기준에 따라 서버를 Destroy한다. (ADR-014 기간 가동 전략)
+채점이 끝나면 공개 주소의 조회용 백엔드 VM을 정리한다(ADR-030).
 
-| 상황 | 조치 |
-| --- | --- |
-| 개발 작업이 없는 날 | Destroy → 다음 작업 전 재생성 |
-| 주말 (비개발) | Destroy |
-| 평가 제출 후 | Destroy (백업 필수) |
-| 프로젝트 종료 | Destroy (최종 백업 후) |
-
-**Destroy 전 필수 체크리스트:**
+**삭제 전 필수 체크리스트:**
 
 - [ ]  DB 백업 완료
 
 ```bash
-# 서버에서 실행
-docker compose exec postgres pg_dump -U driftsight driftsight > backup_$(date +%Y%m%d).sql
+# VM에서 실행
+cd ~/driftsight
+docker compose -f docker-compose.yml exec -T postgres pg_dump -U driftsight driftsight | gzip > ~/backup_$(date +%Y%m%d).sql.gz
 
 # 로컬로 복사 (로컬 Git Bash에서 실행)
-scp -i ~/.ssh/driftsight_lab root@<SERVER_IP>:/opt/driftsight/backup_*.sql ./
+scp -i <SSH 키> <VM 사용자>@<VM_IP>:~/backup_*.sql.gz ./
 ```
 
 - [ ]  백업 파일 로컬 보관 확인
-- [ ]  팀 Slack에 Destroy 공지
 
-**재생성 후 빠른 복구:**
+**다시 만들 때:**
 
-→ `docs/ops/vultr.md` §5~§6을 순서대로 실행한다.
+→ `docs/ops/docker.md` > 4를 순서대로 실행한다.
 
 ---
 
