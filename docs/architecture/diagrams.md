@@ -1,6 +1,6 @@
 # 다이어그램 v1.0
 
-> 최종 수정일: 2026-10-31
+> 최종 수정일: 2026-12-14
 
 ---
 
@@ -19,7 +19,7 @@
 
 > 작성: BOTH
 > 
-- [x]  기획서 4.1 다이어그램과 동기화 완료 여부 확인
+- [ ]  기획서 4.1 다이어그램과 동기화 완료 여부 확인
 
 ### 1.1 전체 아키텍처
 
@@ -30,7 +30,7 @@ flowchart TB
     LLM["Claude API\n생성(소형) · 채점·에이전트(중형)"]
     Slack["Slack\nIncoming Webhook"]
 
-    subgraph Vultr["Vultr vhp-4c-8gb · Docker Compose"]
+    subgraph Local["로컬 Docker Compose · 전체 스택 (공개 주소 구성은 7.2)"]
         direction TB
         CFG["configs/ 버전 파일\n프롬프트 · 모델 · 검색 설정\n(원본은 Git, DB는 해시 레지스트리)"]
 
@@ -44,7 +44,7 @@ flowchart TB
 
         subgraph WORKER_AREA["비동기 워커 계층 (요청 경로 분리)"]
             direction LR
-            EW["Eval Worker\n1단계: ONNX INT8 전수 탐지\n2단계: LLM 선별 채점 + 임베딩"]
+            EW["Eval Worker\n1단계: ONNX(CPU) 전수 탐지\n2단계: LLM 선별 채점 + 임베딩"]
             DM["Drift Monitor\nAPScheduler · 5분 창 집계\nDriftDetector 3종 플러그인"]
             AG["원인 분석 에이전트\n직접 루프 구현 · MCP 조회 전용 도구\n최대 호출 횟수 · 토큰 한도 코드 통제"]
         end
@@ -154,7 +154,7 @@ sequenceDiagram
     autonumber
     participant EW as Eval Worker
     participant DB as PostgreSQL<br/>(eval_jobs · traces · evaluations)
-    participant DET as Detector<br/>(ONNX INT8, CPU)
+    participant DET as Detector<br/>(ONNX Runtime, CPU)
     participant ROU as Router
     participant EMB as Embedder<br/>(all-MiniLM-L6-v2)
     participant JUD as Judge<br/>(Claude 중형)
@@ -443,74 +443,116 @@ flowchart LR
 
 > 작성: AI-SVC
 > 
-- [ ]  GitHub Actions SSH 배포 키 접속·`.env` SCP 주입 동작 확인 (ADR-020, ADR-021)
-- [ ]  컨테이너별 mem_limit 설정 여부 확인 (ADR-014)
-- [ ]  Secrets: 로컬 `.env` ↔ GitHub Secrets 2계층 분리 확인 (ADR-021)
+- [ ]  CD가 GHCR 이미지 빌드·푸시만 하고 서버에 접속하지 않는지 확인 (ADR-019, ADR-030)
+- [ ]  컨테이너별 mem_limit 설정 여부 확인 (`docker.md` > 2)
+- [ ]  Secrets: 로컬 `.env` ↔ GitHub Secrets 2계층 분리, VM `.env`는 VM에서 직접 작성 확인 (ADR-021, ADR-030)
 
 ### 7.1 CI/CD 파이프라인 (flowchart)
 
 ```mermaid
 flowchart LR
-    DEV["개발자\nmain 브랜치 push / PR 머지"]
+    DEV["개발자\nPR 생성·갱신"]
 
-    subgraph GH_ACTIONS["GitHub Actions"]
+    subgraph CI_WF["CI (ci.yml) · 모든 PR"]
         direction TB
-        CI["CI Job\n- uv 의존성 설치 (uv.lock)\n- pytest 단위·통합 테스트\n- 타입 검사 (mypy)"]
-        BUILD["Build & Push Job\n- Docker 이미지 빌드\n- GHCR 푸시 (SHA 태그)\n(ADR-019)"]
-        DEPLOY["Deploy Job\n- SSH Deploy Key로 Vultr 접속\n- docker compose pull (GHCR)\n- docker compose up -d\n(ADR-020)"]
+        LINT["pr-lint\nPR 제목 · 브랜치 이름 · 연결 이슈"]
+        SEC["secret-scan\ngitleaks (PR 커밋 범위)"]
+        BE["backend-check · backend-integration\nruff · mypy · pytest (단위 / pgvector 통합)"]
+        MDL["model-check\nruff · pytest"]
+        FE["frontend-check\nlint · tsc · build"]
+        QC["quality-check\n보호 규칙 필수 체크"]
+    end
+
+    MERGE["PR 머지\n작업 브랜치 → develop → main"]
+
+    subgraph CD_WF["CD (cd.yml) · main push"]
+        BUILD["build-push\nbackend · frontend 이미지 빌드\nSHA · latest 태그 (ADR-019)"]
     end
 
     GHCR["GHCR\n(GitHub Container Registry)\n이미지 저장소"]
-    VULTR["Vultr vhp-4c-8gb\nDocker Compose 실행"]
 
-    DEV -->|"git push"| CI
-    CI -->|"테스트 통과"| BUILD
+    DEV --> LINT
+    DEV --> SEC
+    DEV --> BE
+    DEV --> MDL
+    DEV --> FE
+    SEC --> QC
+    BE --> QC
+    MDL --> QC
+    FE --> QC
+    QC -->|"통과 + Approve"| MERGE
+    MERGE -->|"main push"| BUILD
     BUILD -->|"이미지 push"| GHCR
-    BUILD -->|"성공"| DEPLOY
-    DEPLOY -->|"이미지 pull"| GHCR
-    DEPLOY -->|"컨테이너 재기동"| VULTR
 
-    CI -.->|"실패 시 배포 중단"| DEV
+    QC -.->|"실패 시 머지 불가"| DEV
 ```
+
+> 서버 배포 job은 없다. 프론트엔드는 Vercel이 저장소에서 빌드하고, 조회용 백엔드 VM은 수동으로 배포한다(ADR-030, `docker.md` > 4).
 
 ### 7.2 Docker Compose 컨테이너 구성 (flowchart)
 
+**로컬 전체 스택** — 수집·검사·드리프트 판정·주입 실험을 실행한다. 호스트 포트는 `docker-compose.yml` + `docker-compose.override.yml` 기준이다.
+
 ```mermaid
 flowchart TB
-    subgraph VULTR["Vultr vhp-4c-8gb (4 vCPU · 8GB NVMe) · Docker Compose"]
+    subgraph LOCAL["로컬 Docker Compose · 전체 스택"]
         direction TB
 
-        subgraph NET_IN["인터넷 노출 (포트 개방)"]
-            RAG_C["rag-service\nFastAPI :8000"]
-            CON_C["console-ui\nNext.js :3000"]
-            COL_C["otel-collector\nOTLP HTTP :4318\nPrometheus :8889"]
-            GF_C["grafana\n:3001 (읽기 전용 임베드)"]
+        subgraph NET_IN["호스트 포트 노출"]
+            FE_C["frontend\nNext.js :3000"]
+            RAG_C["rag\nFastAPI :8000"]
+            ING_C["ingest\nFastAPI :8001 (override)"]
+            CAPI_C["console\nFastAPI :8002 (override)"]
+            COL_C["otel-collector\nOTLP HTTP 4319→4318 (override)"]
+            GF_C["grafana\n3001→3000"]
+            PROM_C["prometheus\n9091→9090 (override)"]
+            DB_C[("postgres\nPostgreSQL + pgvector\n5433→5432 (override)")]
         end
 
         subgraph NET_INT["내부 네트워크 전용"]
-            ING_C["ingest-api\nFastAPI :8001"]
-            CAPI_C["console-api\nFastAPI :8002"]
-            EW_C["eval-worker\nPython 폴링 루프"]
-            DM_C["drift-monitor\nAPScheduler"]
-            AG_C["agent-runner\nMCP 서버 + 에이전트 루프"]
-            DB_C[("postgresql\nPostgreSQL + pgvector\n:5432")]
-            PROM_C["prometheus\n:9090"]
+            EW_C["worker\n폴링 루프"]
+            DM_C["drift\nAPScheduler"]
+            AG_C["agent\n:8004 (drift만 호출)"]
         end
     end
 
-    RAG_C --> ING_C
     RAG_C --> COL_C
+    RAG_C -->|"검색 (pgvector)"| DB_C
     COL_C --> ING_C
     COL_C --> PROM_C
     ING_C --> DB_C
     EW_C --> DB_C
     DM_C --> DB_C
+    DM_C -->|"분석 트리거"| AG_C
     AG_C -.->|"read-only"| DB_C
     CAPI_C --> DB_C
-    CON_C --> CAPI_C
-    CON_C -.->|"패널 임베드"| GF_C
+    FE_C --> CAPI_C
+    FE_C -.->|"패널 임베드"| GF_C
     PROM_C --> GF_C
 ```
+
+**공개 주소 (조회 전용)** — 로컬 DB 사본을 조회한다. LLM 키·주입 토큰·Slack 웹훅을 두지 않는다(ADR-030).
+
+```mermaid
+flowchart LR
+    BR["브라우저"]
+    LDB[("로컬 postgres\n(전체 스택)")]
+
+    subgraph VERCEL["Vercel"]
+        FE_V["frontend\nNext.js · /api/* 서버 측 전달\n(CONSOLE_API_URL)"]
+    end
+
+    subgraph VM["Azure VM · 조회용 백엔드 (Docker Compose)"]
+        direction TB
+        CAPI_V["console\nFastAPI :8002"]
+        DB_V[("postgres\nPostgreSQL + pgvector\nDB 사본")]
+    end
+
+    BR --> FE_V -->|"VM 공개 주소"| CAPI_V --> DB_V
+    LDB -.->|"덤프 복원 (수동)"| DB_V
+```
+
+> VM 공개 주소의 외부 공개 방식은 `docker.md` > 4.5를 따른다.
 
 ---
 
