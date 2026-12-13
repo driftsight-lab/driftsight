@@ -116,6 +116,24 @@ flowchart LR
 
 ---
 
+<a id="results"></a>
+
+## 실험 결과
+
+저장소에 기록된 측정 결과입니다. 측정 조건과 전체 지표는 각 결과 폴더의 `config.yaml`·`env.txt`·`metrics.json`에 있습니다.
+
+| 과제 | 지표 | 값 | 결과 폴더 |
+|---|---|---|---|
+| 탐지 모델 효율 (INT8 양자화) | 응답 단위 F1 (RAGTruth test 2,700건) | FP32 0.761 → INT8 0.476 (−0.285, 95% CI −0.317 ~ −0.255) | [A/20261208](docs/experiments/results/A/20261208-lettucedetect-onnx-int8-s42/) |
+| | 모델 크기 | 599.0 MB → 150.6 MB (0.251배) | |
+| 채점 신뢰도 | MT-Bench 사람 판정 대비 일치율 · Cohen's kappa (181건) | 0.777 · 0.391 | [B/20261116](docs/experiments/results/B/20261116-judge-reliability-b1-s42/) |
+| 계측 오버헤드 | p95 응답 지연 차이 (500요청 × 3시드) | 계측 OFF 66.563 ms → ON 67.863 ms (+1.3 ms), Collector 중단 시 +0.539 ms | [overhead/20261201](docs/experiments/results/overhead/20261201-sdk-overhead-s42/) |
+
+> - 탐지 모델 효율의 F1 하락폭은 동적 양자화 설정과 측정 PC 기준입니다. 운영 1단계 탐지는 FP32 모델을 사용합니다.
+> - 계측 오버헤드는 로컬 참고값(측정 PC 1대)입니다.
+
+---
+
 <a id="tech-stack"></a>
 
 ## 기술 스택
