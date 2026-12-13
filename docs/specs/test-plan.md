@@ -279,7 +279,7 @@ if verdict.deferred:
 
 **측정 대상**: `GET /api/v1/metrics/summary`, `GET /api/v1/metrics/timeseries`, `GET /api/v1/traces`, `GET /api/v1/incidents`
 
-**측정 조건**: 트레이스 10만 건 이상 적재 상태, 동시 사용자 1명(단일 운영자 전제), Vultr vhp-4c-8gb
+**측정 조건**: 트레이스 10만 건 이상 적재 상태, 동시 사용자 1명(단일 운영자 전제), 로컬 PC(CPU·OS·동시 가동 컨테이너 기록)
 
 **합격 조건**:
 
@@ -388,7 +388,7 @@ SDD.md 각 기능의 인수 기준을 SP2·SP3 발표 전 점검하는 목록이
 | 환경 | 용도 | 구성 |
 | --- | --- | --- |
 | 로컬 Docker Compose | 단위·통합 테스트 | `docker-compose.test.yml`. 외부 API는 더미 구현체 |
-| Vultr vhp-4c-8gb | 성능·인수 테스트 | 실제 LLM 호출 포함. 실험 시간 외 서버 destroy (`runbook.md`) |
+| 로컬 PC (Docker Compose 전체 스택) | 성능·인수 테스트 | 실제 LLM 호출 포함. 측정 PC의 CPU·OS·동시 가동 컨테이너를 결과와 함께 기록 |
 | CI (GitHub Actions) | 자동화 | 로컬 Docker Compose 환경과 동일 |
 
 ---

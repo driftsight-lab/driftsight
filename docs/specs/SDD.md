@@ -83,7 +83,7 @@ def generate(question: str, ctx: VersionContext):
 **인수 기준**
 
 - 모든 트레이스가 1단계 검사를 거친다. 미검사 트레이스 0건.
-- Vultr vhp-4c-8gb(4 vCPU) CPU에서 배치 16건 기준 p95 지연과 처리량을 측정해 보고할 수 있다.
+- 로컬 PC CPU에서 배치 16건 기준 p95 지연과 처리량을 측정해 보고할 수 있다(측정 PC의 CPU·OS·동시 가동 컨테이너를 함께 기록).
 - LettuceDetect와 자체 모델을 같은 평가 코드에서 비교한 정확도–효율 곡선을 제시할 수 있다.
 
 ---
