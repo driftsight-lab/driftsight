@@ -19,11 +19,10 @@
 | **명세** | [API 명세서](specs/api.md) | REST API 엔드포인트·요청·응답·에러 코드 |
 | **명세** | [텔레메트리](specs/telemetry.md) | OTel 스팬 이름·속성 표·메트릭 정의 |
 | **명세** | [인터페이스 계약](specs/interfaces.md) | Detector·DriftDetector 계약 (AI-SVC ↔ AI-MDL) |
-| **운영** | [Vultr 클라우드](ops/vultr.md) | 서버 생성·방화벽·SSH·비용 절차 |
 | **운영** | [Docker 운영](ops/docker.md) | 컨테이너 구성·mem_limit·로컬 실행 명령 |
 | **운영** | [환경 변수 가이드](ops/env-setup.md) | .env.example 설명·섹션별 가이드·GitHub Secrets |
 | **운영** | [모델 레지스트리](ops/model-registry.md) | HuggingFace Hub 업로드·리비전 고정·서빙 절차 |
-| **운영** | [런북](ops/runbook.md) | 배포·롤백·장애 대응·서버 Destroy 규칙 |
+| **운영** | [런북](ops/runbook.md) | 배포·롤백·장애 대응·조회용 VM 정리 |
 | **실험** | [실험 프로토콜](experiments/protocol.md) | 과제 A~D 지표 정의·계산식·데이터 분할·시드 규칙 |
 | **실험** | [데이터 관리](experiments/data.md) | RAGTruth·MT-Bench 다운로드·전처리·라이선스 |
 | **실험** | [주입 시나리오 목록](experiments/injection-scenarios.md) | SCN-001~005 개요·공통 규칙 |

@@ -182,7 +182,7 @@ swapon --show
 **대응:**
 
 1. `docker-compose.yml`에서 해당 서비스의 `mem_limit` 상향 조정
-2. Swap 공간 확장 (`vultr.md §5.6` 참고)
+2. Swap 공간 확장 (`docker.md` > 4.1 참고)
 3. worker의 경우 `WORKER_BATCH_SIZE`·`WORKER_CONCURRENCY` 축소 (`.env`)
 
 ### 3.4 Worker 검사 작업 적체
@@ -401,35 +401,28 @@ docker compose exec postgres psql -U driftsight driftsight -c "
 
 ---
 
-## 6. 서버 Destroy 시점 규칙
+## 6. 조회용 VM 정리
 
-비용 최소화를 위해 아래 기준에 따라 서버를 Destroy한다. (ADR-014 기간 가동 전략)
+채점이 끝나면 공개 주소의 조회용 백엔드 VM을 정리한다(ADR-030).
 
-| 상황 | 조치 |
-| --- | --- |
-| 개발 작업이 없는 날 | Destroy → 다음 작업 전 재생성 |
-| 주말 (비개발) | Destroy |
-| 평가 제출 후 | Destroy (백업 필수) |
-| 프로젝트 종료 | Destroy (최종 백업 후) |
-
-**Destroy 전 필수 체크리스트:**
+**삭제 전 필수 체크리스트:**
 
 - [ ]  DB 백업 완료
 
 ```bash
-# 서버에서 실행
-docker compose exec postgres pg_dump -U driftsight driftsight > backup_$(date +%Y%m%d).sql
+# VM에서 실행
+cd ~/driftsight
+docker compose -f docker-compose.yml exec -T postgres pg_dump -U driftsight driftsight | gzip > ~/backup_$(date +%Y%m%d).sql.gz
 
 # 로컬로 복사 (로컬 Git Bash에서 실행)
-scp -i ~/.ssh/driftsight_lab root@<SERVER_IP>:/opt/driftsight/backup_*.sql ./
+scp -i <SSH 키> <VM 사용자>@<VM_IP>:~/backup_*.sql.gz ./
 ```
 
 - [ ]  백업 파일 로컬 보관 확인
-- [ ]  팀 Slack에 Destroy 공지
 
-**재생성 후 빠른 복구:**
+**다시 만들 때:**
 
-→ `docs/ops/vultr.md` §5~§6을 순서대로 실행한다.
+→ `docs/ops/docker.md` > 4를 순서대로 실행한다.
 
 ---
 
