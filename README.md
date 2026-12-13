@@ -276,4 +276,5 @@ docker compose run --rm console python -m src.console.seed
 - [실험 프로토콜](docs/experiments/protocol.md)
 - [주입 시나리오](docs/experiments/injection-scenarios.md)
 - [Docker 운영 매뉴얼 (로컬 실행·공개 주소 배포)](docs/ops/docker.md)
+- [운영 런북 (배포·롤백·장애 대응)](docs/ops/runbook.md)
 - [관제 콘솔 화면](docs/ui/README.md)
