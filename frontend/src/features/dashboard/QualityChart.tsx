@@ -13,8 +13,8 @@ import {
 } from 'recharts';
 
 import { dateTime, score } from '@/lib/format';
+import type { TimeRange } from '@/lib/period';
 
-import type { TimeRange } from './data';
 import type { MetricsTimeseries } from './types';
 
 interface ChartPoint {

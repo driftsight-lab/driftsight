@@ -4,9 +4,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { EmptyState, Panel } from '@/components/Panel';
+import { PeriodSelect } from '@/components/PeriodSelect';
 import { useApiQuery } from '@/lib/useApiQuery';
 
-import { DEFAULT_FILTER, fetchIncidents, type IncidentFilter, PERIODS } from './data';
+import { DEFAULT_FILTER, fetchIncidents, type IncidentFilter } from './data';
 import { IncidentDetailView } from './IncidentDetailView';
 import { IncidentList } from './IncidentList';
 import { STATUS_OPTIONS } from './labels';
@@ -36,31 +37,17 @@ export function IncidentsView() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <Panel title="인시던트 목록">
           <div className="flex gap-2">
-            <select
+            <PeriodSelect
               value={filter.period}
-              onChange={(e) =>
-                setFilter({
-                  ...filter,
-                  period: e.target.value as IncidentFilter['period'],
-                  page: 0,
-                })
-              }
-              aria-label="조회 기간"
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-            >
-              {PERIODS.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              onChange={(period) => setFilter({ ...filter, period, page: 0 })}
+            />
             <select
               value={filter.status}
               onChange={(e) =>
                 setFilter({ ...filter, status: e.target.value as IncidentStatus | '', page: 0 })
               }
               aria-label="상태"
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-700"
             >
               {STATUS_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>

@@ -2,7 +2,9 @@
 
 import { type FormEvent, useState } from 'react';
 
-import { PERIODS, type TraceFilter } from './data';
+import { PeriodSelect } from '@/components/PeriodSelect';
+
+import type { TraceFilter } from './data';
 import { ROUTED_TEXT } from './labels';
 import type { RoutedReason } from './types';
 
@@ -29,18 +31,7 @@ export function TraceFilters({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="조회 기간"
-          value={filter.period}
-          onChange={(e) => update({ period: e.target.value as TraceFilter['period'] })}
-          className={SELECT_CLASS}
-        >
-          {PERIODS.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        <PeriodSelect value={filter.period} onChange={(period) => update({ period })} />
         <select
           aria-label="라우팅 사유"
           value={filter.routedReason}

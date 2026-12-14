@@ -3,8 +3,11 @@
 import { type ReactNode, useState } from 'react';
 
 import { EmptyState, Panel } from '@/components/Panel';
+import { PeriodSelect } from '@/components/PeriodSelect';
 import { fetchOpenIncidents } from '@/features/incidents/data';
 import type { ApiQueryState } from '@/lib/useApiQuery';
+import { dateTime } from '@/lib/format';
+import { DEFAULT_PERIOD, type PeriodKey, rangeOf } from '@/lib/period';
 import { useApiQuery } from '@/lib/useApiQuery';
 
 import { CostPanel } from './CostPanel';
@@ -14,9 +17,6 @@ import {
   fetchSummary,
   fetchTimeseries,
   fetchVersionChanges,
-  type PeriodKey,
-  PERIODS,
-  rangeOf,
 } from './data';
 import { QualityChart } from './QualityChart';
 import { RecentIncidents } from './RecentIncidents';
@@ -35,9 +35,9 @@ function Loadable<T>({ query, render }: { query: ApiQueryState<T>; render: (d: T
 }
 
 export function DashboardView() {
-  const [period, setPeriod] = useState<PeriodKey>('24h');
+  const [period, setPeriod] = useState<PeriodKey>(DEFAULT_PERIOD);
   // 조회 시점마다 기간을 다시 계산한다. 차트 x축도 같은 기간을 쓴다.
-  const [range, setRange] = useState(() => rangeOf('24h'));
+  const [range, setRange] = useState(() => rangeOf(DEFAULT_PERIOD));
 
   const select = (next: PeriodKey) => {
     setPeriod(next);
@@ -66,27 +66,12 @@ export function DashboardView() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">품질 관제 대시보드</h1>
+          {/* 드롭다운과 겹치지 않게 실제 조회 구간을 보여 준다. 폴링마다 끝 시각이 갱신된다. */}
           <p className="mt-1 text-sm text-slate-500">
-            {PERIODS.find((p) => p.key === period)?.label} · 서비스 전체
+            서비스 전체 · {dateTime(range.from)} ~ {dateTime(range.to)}
           </p>
         </div>
-        <div className="flex gap-2" role="group" aria-label="조회 기간">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => select(p.key)}
-              aria-pressed={period === p.key}
-              className={`rounded-lg border px-3 py-1.5 text-sm ${
-                period === p.key
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <PeriodSelect value={period} onChange={select} />
       </header>
 
       <Loadable query={summary} render={(d) => <SummaryCards summary={d} />} />
