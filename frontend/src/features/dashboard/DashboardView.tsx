@@ -6,7 +6,7 @@ import { EmptyState, Panel } from '@/components/Panel';
 import { PeriodSelect } from '@/components/PeriodSelect';
 import { fetchOpenIncidents } from '@/features/incidents/data';
 import type { ApiQueryState } from '@/lib/useApiQuery';
-import { type PeriodKey, PERIODS, rangeOf } from '@/lib/period';
+import { DEFAULT_PERIOD, type PeriodKey, PERIODS, rangeOf } from '@/lib/period';
 import { useApiQuery } from '@/lib/useApiQuery';
 
 import { CostPanel } from './CostPanel';
@@ -34,9 +34,9 @@ function Loadable<T>({ query, render }: { query: ApiQueryState<T>; render: (d: T
 }
 
 export function DashboardView() {
-  const [period, setPeriod] = useState<PeriodKey>('24h');
+  const [period, setPeriod] = useState<PeriodKey>(DEFAULT_PERIOD);
   // 조회 시점마다 기간을 다시 계산한다. 차트 x축도 같은 기간을 쓴다.
-  const [range, setRange] = useState(() => rangeOf('24h'));
+  const [range, setRange] = useState(() => rangeOf(DEFAULT_PERIOD));
 
   const select = (next: PeriodKey) => {
     setPeriod(next);

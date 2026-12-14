@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import { type PeriodKey, rangeOf } from '@/lib/period';
+import { DEFAULT_PERIOD, type PeriodKey, rangeOf } from '@/lib/period';
 
 import type { EvalLabel, Page, RoutedReason, TraceDetail, TraceListItem } from './types';
 
@@ -14,7 +14,7 @@ export interface TraceFilter {
 }
 
 export const DEFAULT_FILTER: TraceFilter = {
-  period: '24h',
+  period: DEFAULT_PERIOD,
   label: '',
   routedReason: '',
   keyword: '',

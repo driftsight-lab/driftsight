@@ -1,5 +1,5 @@
 import { api, buildQuery } from '@/lib/api';
-import { type PeriodKey, rangeOf } from '@/lib/period';
+import { DEFAULT_PERIOD, type PeriodKey, rangeOf } from '@/lib/period';
 
 import type {
   DismissResult,
@@ -17,7 +17,7 @@ export interface IncidentFilter {
   page: number;
 }
 
-export const DEFAULT_FILTER: IncidentFilter = { period: '7d', status: '', page: 0 };
+export const DEFAULT_FILTER: IncidentFilter = { period: DEFAULT_PERIOD, status: '', page: 0 };
 
 /** 인시던트 목록 — api.md 5.2. `detectedAt` 최신순. */
 export function fetchIncidents(filter: IncidentFilter, size: number = PAGE_SIZE) {
