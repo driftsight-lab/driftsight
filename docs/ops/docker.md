@@ -22,11 +22,14 @@
 | `frontend` | Next.js 관제 콘솔 UI | 3000 | ✅ | 3000 |
 | `prometheus` | 메트릭 수집 | 9090 | ❌ | 9091 |
 | `grafana` | 대시보드 | 3000→3001 | ✅ | 3001 |
+| `ds-caddy` | 조회용 VM HTTPS 프록시 (Caddy) | 80·443 | ✅ | — |
 - `otel-collector` , `prometheus`
     - **로컬 포트 충돌** 대응으로 기본값에서 변경됨. `.env`에서 조정 가능.
 - `ingest` , `console`
     - **`docker-compose.override.yml`** 에서만 로컬 포트 노출 (운영에서는 내부 전용).
     - `worker`·`drift`는 HTTP 포트가 없는 백그라운드 프로세스다. `agent`는 내부 네트워크에만 8004를 연다.
+- `ds-caddy`
+    - **조회용 VM 전용**이다. `docker-compose.yml`에 없고 4.5에서 `docker run`으로 띄워 compose 네트워크의 `console:8002`로 보낸다.
 
 ---
 
@@ -48,6 +51,7 @@
 | `prometheus` | 512m | 15일 보존 기준 |
 | `grafana` | 256m |  |
 | **합계** | **7,808m (7.6 GiB)** | 8 GiB 중 95% — Swap 2 GB로 스파이크 흡수. `docker compose config`의 `mem_limit` 합으로 확인 |
+| `ds-caddy` | 64m | 조회용 VM 전용, 합계 제외. `docker run --memory`로 설정(4.5). 인증서 발급 직후 14MiB 실측(2026-12-14) |
 
 ---
 
