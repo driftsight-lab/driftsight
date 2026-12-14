@@ -1,6 +1,6 @@
 # Docker 컨테이너 운영 매뉴얼
 
-> **최종 수정일**: 2026-12-09   
+> **최종 수정일**: 2026-12-15   
 > **담당**: AI-SVC
 
 ---
@@ -22,11 +22,14 @@
 | `frontend` | Next.js 관제 콘솔 UI | 3000 | ✅ | 3000 |
 | `prometheus` | 메트릭 수집 | 9090 | ❌ | 9091 |
 | `grafana` | 대시보드 | 3000→3001 | ✅ | 3001 |
+| `ds-caddy` | 조회용 VM HTTPS 프록시 (Caddy) | 80·443 | ✅ | — |
 - `otel-collector` , `prometheus`
     - **로컬 포트 충돌** 대응으로 기본값에서 변경됨. `.env`에서 조정 가능.
 - `ingest` , `console`
     - **`docker-compose.override.yml`** 에서만 로컬 포트 노출 (운영에서는 내부 전용).
     - `worker`·`drift`는 HTTP 포트가 없는 백그라운드 프로세스다. `agent`는 내부 네트워크에만 8004를 연다.
+- `ds-caddy`
+    - **조회용 VM 전용**이다. `docker-compose.yml`에 없고 4.5에서 `docker run`으로 띄워 compose 네트워크의 `console:8002`로 보낸다.
 
 ---
 
@@ -48,6 +51,7 @@
 | `prometheus` | 512m | 15일 보존 기준 |
 | `grafana` | 256m |  |
 | **합계** | **7,808m (7.6 GiB)** | 8 GiB 중 95% — Swap 2 GB로 스파이크 흡수. `docker compose config`의 `mem_limit` 합으로 확인 |
+| `ds-caddy` | 64m | 조회용 VM 전용, 합계 제외. `docker run --memory`로 설정(4.5). 인증서 발급 직후 14MiB 실측(2026-12-14) |
 
 ---
 
@@ -175,13 +179,13 @@ curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
 
 ## 4. 운영 환경 실행 (공개 주소)
 
-공개 주소는 Vercel 프론트엔드와 조회용 백엔드 VM으로 운영한다(ADR-030). 수집·검사·드리프트·주입은 로컬 Compose(3장)에서 실행하고, VM에는 그 결과 DB 사본과 `postgres`·`console`만 둔다. CD는 서버에 배포하지 않으므로 아래 절차는 수동으로 한다.
+공개 주소는 Vercel 프론트엔드와 조회용 백엔드 VM으로 운영한다(ADR-030). 수집·검사·드리프트·주입은 로컬 Compose(3장)에서 실행하고, VM에는 그 결과 DB 사본과 `postgres`·`console`, 앞단 프록시 `ds-caddy`만 둔다. CD는 서버에 배포하지 않으므로 아래 절차는 수동으로 한다.
 
 ```
-브라우저 → Vercel(frontend, rewrite /api/*) → VM 공개 주소 → console:8002 → postgres(DB 사본)
+브라우저 → Vercel(frontend, rewrite /api/*) → VM 고정 주소(Caddy 80·443) → console:8002 → postgres(DB 사본)
 ```
 
-> **고정 주소 전환 전 구성**: 4.5는 현재 동작 중인 Cloudflare Quick Tunnel 절차다. ADR-030의 고정 주소(공용 IP DNS 이름 레이블 + Caddy 80·443)로 전환하면 4.5를 바꾼다.
+VM 공용 IP에 DNS 이름 레이블을 붙인 `<레이블>.koreacentral.cloudapp.azure.com`이 고정 주소다. VM을 재시작해도 주소가 바뀌지 않으므로 Vercel 설정은 처음 한 번만 한다.
 
 ### 4.1 VM 준비
 
@@ -189,10 +193,13 @@ curl -s -b cookie.txt http://localhost:3000/api/v1/injections/<runId>
 | --- | --- |
 | VM | Azure, Korea Central, `Standard_B2ls_v2`(2 vCPU·4 GiB), Ubuntu 24.04 LTS x64 |
 | 디스크 | OS 디스크 64 GiB — console 이미지(약 9.3 GB)와 빌드 캐시를 담는다. 30 GiB는 부족하다 |
-| 인바운드 | SSH(22)만. Quick Tunnel은 아웃바운드 연결이라 HTTP 포트를 열지 않는다 |
+| 공용 IP | Standard, 정적 할당. 공용 IP > 설정 > 구성 > DNS 이름 레이블에 `<레이블>`을 넣고 적용한다 |
+| 인바운드 | SSH(22), HTTP(80)·HTTPS(443). 네트워크 보안 그룹 > 인바운드 보안 규칙에 TCP `80,443` 허용을 추가한다 |
 | 인증 | SSH 공개 키 |
 
-학생 구독은 지역별로 쓸 수 있는 크기가 제한된다. 지역을 먼저 정하고 "모든 크기 보기"의 사용 가능 그룹에서 고른다.
+- 학생 구독은 지역별로 쓸 수 있는 크기가 제한된다. 지역을 먼저 정하고 "모든 크기 보기"의 사용 가능 그룹에서 고른다.
+- 80·443은 Caddy가 인증서 발급(HTTP-01)과 HTTPS 응답에 쓴다. 이 포트로 VM 주소에 직접 접근해도 Console API는 로그인이 필요하다(policies.md > 1.5).
+- 공용 IP를 삭제하면 DNS 이름 레이블도 함께 사라진다. 다시 만들면 같은 레이블을 다시 지정한다.
 
 VM 셸에서:
 
@@ -268,7 +275,14 @@ echo "exit $? / ERROR $(grep -c ERROR ~/restore.log)"     # exit 0 / ERROR 0
 
 - 로컬과 VM에서 `traces`·`evaluations`·`users` 등 행 수를 같은 쿼리로 세어 비교한다. 로컬 drift가 돌고 있으면 `quality_windows`는 덤프 뒤에 늘어난 만큼 차이 난다.
 
-### 4.5 console 기동·외부 공개 (Quick Tunnel)
+### 4.5 console 기동·외부 공개 (Caddy)
+
+4.1의 DNS 이름 레이블과 인바운드 80·443을 먼저 마친다. Caddy는 시작하자마자 80번으로 인증서를 받으므로, 주소가 VM IP로 풀리지 않거나 80번이 닫혀 있으면 첫 발급이 실패한다.
+
+```bash
+nslookup <레이블>.koreacentral.cloudapp.azure.com      # 로컬에서 — VM 공용 IP가 나와야 한다
+sudo ufw status                                        # VM에서 — inactive (active면 sudo ufw allow 80,443/tcp)
+```
 
 ```bash
 cd ~/driftsight
@@ -276,14 +290,18 @@ docker compose -f docker-compose.yml up -d console
 docker run --rm --network driftsight_default curlimages/curl -s -o /dev/null \
   -w '%{http_code}\n' http://console:8002/api/v1/auth/me          # 401
 
-# 터널 컨테이너 — compose 네트워크에 붙여 console:8002로 보낸다
-docker run -d --name ds-tunnel --restart unless-stopped --network driftsight_default \
-  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://console:8002
-docker logs ds-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+# Caddy — compose 네트워크에 붙여 console:8002로 보낸다. 설정 파일 없이 인증서 발급·HTTPS 리다이렉트를 켠다
+docker run -d --name ds-caddy --restart unless-stopped --network driftsight_default \
+  -p 80:80 -p 443:443 --memory 64m --memory-swap 64m \
+  -v caddy_data:/data -v caddy_config:/config \
+  caddy:2 caddy reverse-proxy --from <레이블>.koreacentral.cloudapp.azure.com --to console:8002
+docker logs ds-caddy 2>&1 | grep -iE 'certificate obtained|error' | tail -5   # certificate obtained successfully
 ```
 
 - 네트워크 이름은 `COMPOSE_PROJECT_NAME` 기준(`driftsight` → `driftsight_default`)이다.
-- **터널 컨테이너가 재시작되면(VM 재부팅 포함) 주소가 바뀐다.** 바뀐 주소로 4.6을 다시 한다.
+- 인증서는 볼륨 `caddy_data`에 저장되어 컨테이너를 다시 만들어도 재발급하지 않는다. 만료 전 갱신은 Caddy가 자동으로 한다.
+- 첫 기동 로그의 `"error": "open /data/caddy/acme/.../default.json: no such file or directory"`는 `level: info`이며 ACME 계정을 새로 만든다는 뜻이다.
+- 발급이 실패하면 컨테이너를 지웠다 만들기를 반복하지 않는다. Caddy가 스스로 재시도하며, 반복 생성은 발급 한도를 쓴다(runbook.md > 3.8).
 
 ### 4.6 Vercel 설정
 
@@ -291,19 +309,25 @@ docker logs ds-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | 
 | --- | --- |
 | Import | GitHub 저장소에서 frontend 하나만(single project) |
 | Root Directory | `frontend` (Preset Next.js) |
-| Environment Variables | `CONSOLE_API_URL` = 4.5 주소(끝 `/` 없이), **Production만** |
+| Environment Variables | `CONSOLE_API_URL` = `https://<레이블>.koreacentral.cloudapp.azure.com`(끝 `/` 없이), **Production만** |
 
 - `NEXT_PUBLIC_API_URL`은 넣지 않는다. 브라우저가 백엔드에 직접 요청하게 되어 세션 쿠키가 전달되지 않는다(env-setup.md > Frontend).
 - `CONSOLE_API_URL`은 빌드 시 평가된다. 값을 바꾸면 Deployments > 최신 Production 배포 > **Redeploy**를 한다.
+- Secret 유형으로 저장한 값은 다시 볼 수 없다. 바꿀 때는 Edit에서 새로 입력한다.
 
 ### 4.7 확인
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me     # 401
+# 로컬에서
+curl -s -o /dev/null -w '%{http_code}\n' https://<레이블>.koreacentral.cloudapp.azure.com/api/v1/auth/me    # 401
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://<레이블>.koreacentral.cloudapp.azure.com/api/v1/auth/me
+                                                                                       # 308 https://…/api/v1/auth/me
+curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me                                   # 401
 ```
 
 - 브라우저 시크릿 창에서 공개 주소 → 콘솔 로그인 → 대시보드·트레이스에 DB 사본 데이터가 보이는지 확인한다.
-- 로그인 잠금은 아이디 + 클라이언트 IP 기준인데, 터널 뒤에서는 모든 사용자가 같은 IP로 보인다. 같은 아이디를 여러 사람이 쓰면 잠금을 함께 받는다(policies.md > 1.1).
+- VM 재부팅 후에도 `postgres`·`console`·`ds-caddy`가 다시 올라오고 주소가 그대로여야 한다. `sudo reboot` 1~2분 뒤 `docker ps`와 위 401로 확인한다. Vercel 설정은 바꾸지 않는다.
+- 로그인 잠금은 아이디 + 클라이언트 IP 기준인데, 프록시(Caddy) 뒤에서는 모든 사용자가 Caddy 컨테이너 IP로 보인다. 같은 아이디를 여러 사람이 쓰면 잠금을 함께 받는다(policies.md > 1.1).
 
 ---
 

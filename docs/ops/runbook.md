@@ -1,6 +1,6 @@
 # RunBook 메뉴얼
 
-> **최종 수정일**: 2026-12-14 
+> **최종 수정일**: 2026-12-15 
 > **담당**: AI-SVC
 
 ---
@@ -40,6 +40,7 @@ docker compose -f docker-compose.yml logs --tail=50 console
 ### 1.3 배포 후 확인 체크리스트
 
 - [ ]  `docker compose -f docker-compose.yml ps` — `postgres` `(healthy)`, `console` `Up`
+- [ ]  `docker ps --filter name=ds-caddy` — `ds-caddy` `Up` (compose 밖 컨테이너라 위 명령에 나오지 않는다)
 - [ ]  `curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me` — `401`
 - [ ]  브라우저 시크릿 창 — 공개 주소 로그인 후 대시보드·트레이스 로딩 확인(`docker.md` > 4.7)
 
@@ -98,7 +99,7 @@ docker compose exec console alembic downgrade <revision>
 
 ## 3. 장애 대응
 
-> 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`만 있다.
+> 3.1~3.7은 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`·`ds-caddy`만 있으며, 공개 주소 장애는 3.8을 따른다.
 
 ### 3.1 서비스 전체 다운 (컨테이너 재시작)
 
@@ -292,11 +293,33 @@ docker compose exec postgres psql -U driftsight driftsight -c "
 "
 ```
 
+### 3.8 공개 주소 장애 (조회용 VM)
+
+**증상:** 공개 주소 `/api/v1/auth/me`가 `401`이 아님(`5xx`·연결 실패), 브라우저 로그인 실패, 또는 인증서 오류
+
+```bash
+# 로컬에서 — 어느 구간이 끊겼는지 확인
+curl -s -o /dev/null -w '%{http_code}\n' <Vercel 공개 주소>/api/v1/auth/me                               # 401
+curl -s -o /dev/null -w '%{http_code}\n' https://<레이블>.koreacentral.cloudapp.azure.com/api/v1/auth/me  # 401
+
+# VM에서
+docker ps --format '{{.Names}}\t{{.Status}}'                       # postgres·console·ds-caddy Up
+docker logs --since 10m ds-caddy 2>&1 | grep -iE 'error|obtain' | tail -5
+```
+
+**대응:**
+
+1. **고정 주소 직접 확인은 `401`, 공개 주소만 실패:** Vercel `CONSOLE_API_URL` 값과 마지막 배포를 확인하고 Redeploy한다(`docker.md` > 4.6).
+2. **고정 주소에 연결되지 않음:** 포털에서 VM이 실행 중인지 확인하고, 정지돼 있으면 시작한다. 크레딧이 소진돼 구독이 비활성이면 VM을 시작할 수 없다 — 로컬 Docker로 console을 띄우고 Cloudflare Quick Tunnel 주소를 `CONSOLE_API_URL`에 넣어 Redeploy한다.
+3. **인증서 오류·발급 실패:** `docker logs ds-caddy`에서 원인을 본다. 흔한 원인은 80번 미개방(NSG 인바운드), DNS 이름 레이블이 VM IP로 풀리지 않음, 발급 한도다. 원인을 고친 뒤 `docker restart ds-caddy` 한 번으로 재시도한다. 컨테이너를 지웠다 만들기를 반복하지 않는다(`docker.md` > 4.5).
+4. **컨테이너가 멈춤:** `docker start ds-caddy` 또는 `docker compose -f docker-compose.yml up -d console`. 재부팅 후 자동 기동은 `docker.md` > 4.7에서 확인한다.
+5. **백엔드를 다른 곳으로 옮겼다가 되돌릴 때:** `CONSOLE_API_URL`을 이전 주소로 바꾸고 Redeploy한다(2.1).
+
 ---
 
 ## 4. 서비스별 점검 항목
 
-> 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`만 있다.
+> 로컬 Docker Compose 전체 스택 기준이다. 공개 주소 VM에는 `postgres`·`console`·`ds-caddy`만 있다.
 
 ### 4.1 RAG 서비스
 
