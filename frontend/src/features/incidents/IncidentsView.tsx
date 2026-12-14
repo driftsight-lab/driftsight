@@ -47,7 +47,7 @@ export function IncidentsView() {
                 setFilter({ ...filter, status: e.target.value as IncidentStatus | '', page: 0 })
               }
               aria-label="상태"
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-700"
             >
               {STATUS_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
