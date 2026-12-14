@@ -1,4 +1,5 @@
 import { api, buildQuery } from '@/lib/api';
+import { type PeriodKey, rangeOf } from '@/lib/period';
 
 import type {
   DismissResult,
@@ -10,13 +11,6 @@ import type {
 
 export const PAGE_SIZE = 20;
 
-export type PeriodKey = '24h' | '7d';
-
-export const PERIODS: { key: PeriodKey; label: string; hours: number }[] = [
-  { key: '24h', label: '최근 24시간', hours: 24 },
-  { key: '7d', label: '최근 7일', hours: 24 * 7 },
-];
-
 export interface IncidentFilter {
   period: PeriodKey;
   status: IncidentStatus | '';
@@ -24,15 +18,6 @@ export interface IncidentFilter {
 }
 
 export const DEFAULT_FILTER: IncidentFilter = { period: '7d', status: '', page: 0 };
-
-/** 조회 시점 기준 기간(UTC ISO 8601, api.md 0.1). */
-export function rangeOf(period: PeriodKey, now: Date = new Date()) {
-  const hours = PERIODS.find((p) => p.key === period)?.hours ?? 24;
-  return {
-    from: new Date(now.getTime() - hours * 3_600_000).toISOString(),
-    to: now.toISOString(),
-  };
-}
 
 /** 인시던트 목록 — api.md 5.2. `detectedAt` 최신순. */
 export function fetchIncidents(filter: IncidentFilter, size: number = PAGE_SIZE) {

@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { EmptyState, Panel } from '@/components/Panel';
 import { fetchOpenIncidents } from '@/features/incidents/data';
 import type { ApiQueryState } from '@/lib/useApiQuery';
+import { type PeriodKey, PERIODS, rangeOf } from '@/lib/period';
 import { useApiQuery } from '@/lib/useApiQuery';
 
 import { CostPanel } from './CostPanel';
@@ -14,9 +15,6 @@ import {
   fetchSummary,
   fetchTimeseries,
   fetchVersionChanges,
-  type PeriodKey,
-  PERIODS,
-  rangeOf,
 } from './data';
 import { QualityChart } from './QualityChart';
 import { RecentIncidents } from './RecentIncidents';

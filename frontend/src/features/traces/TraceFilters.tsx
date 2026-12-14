@@ -2,7 +2,9 @@
 
 import { type FormEvent, useState } from 'react';
 
-import { PERIODS, type TraceFilter } from './data';
+import { PERIODS } from '@/lib/period';
+
+import type { TraceFilter } from './data';
 import { ROUTED_TEXT } from './labels';
 import type { RoutedReason } from './types';
 

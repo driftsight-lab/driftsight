@@ -4,9 +4,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { EmptyState, Panel } from '@/components/Panel';
+import { PERIODS } from '@/lib/period';
 import { useApiQuery } from '@/lib/useApiQuery';
 
-import { DEFAULT_FILTER, fetchIncidents, type IncidentFilter, PERIODS } from './data';
+import { DEFAULT_FILTER, fetchIncidents, type IncidentFilter } from './data';
 import { IncidentDetailView } from './IncidentDetailView';
 import { IncidentList } from './IncidentList';
 import { STATUS_OPTIONS } from './labels';
