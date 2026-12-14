@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 
 import { EmptyState, Panel } from '@/components/Panel';
+import { PeriodSelect } from '@/components/PeriodSelect';
 import { fetchOpenIncidents } from '@/features/incidents/data';
 import type { ApiQueryState } from '@/lib/useApiQuery';
 import { type PeriodKey, PERIODS, rangeOf } from '@/lib/period';
@@ -68,23 +69,7 @@ export function DashboardView() {
             {PERIODS.find((p) => p.key === period)?.label} · 서비스 전체
           </p>
         </div>
-        <div className="flex gap-2" role="group" aria-label="조회 기간">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => select(p.key)}
-              aria-pressed={period === p.key}
-              className={`rounded-lg border px-3 py-1.5 text-sm ${
-                period === p.key
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <PeriodSelect value={period} onChange={select} />
       </header>
 
       <Loadable query={summary} render={(d) => <SummaryCards summary={d} />} />
